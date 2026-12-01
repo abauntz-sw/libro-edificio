@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
@@ -8,6 +8,15 @@ import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
+
+type Pantalla = 'inicio' | 'huecos' | 'subir' | 'parte'
+const PANTALLAS: readonly string[] = ['inicio', 'huecos', 'subir', 'parte']
+
+/** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
+function pantallaDe(estado: unknown): Pantalla {
+  const p = (estado as { pantalla?: unknown } | null)?.pantalla
+  return typeof p === 'string' && PANTALLAS.includes(p) ? p as Pantalla : 'inicio'
+}
 
 type Carga =
   | { paso: 'cargando' }
@@ -22,7 +31,12 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const [intento, setIntento] = useState(0)
   // Un QR de instalación abre directamente el formulario de parte con esa instalación (tarea 2.2).
   const [delQR, setDelQR] = useState(() => instalacionDelEnlace(window.location.search))
-  const [pantalla, setPantalla] = useState<'inicio' | 'huecos' | 'subir' | 'parte'>(delQR ? 'parte' : 'inicio')
+  const [pantalla, setPantalla] = useState<Pantalla>(delQR ? 'parte' : 'inicio')
+  // Cada pantalla se apunta en el historial, para que «atrás» vuelva a la anterior y no cierre la app (#93).
+  // Si la pantalla tiene algo que se perdería al salir, deja aquí la pregunta que hay que confirmar.
+  const confirmarSalida = useRef<string | null>(null)
+  const pantallaActual = useRef(pantalla)
+  pantallaActual.current = pantalla
   // La cola de partes de este móvil. Ver cola.ts.
   const cola = useMemo(() => new Cola(almacenIndexedDB(),
     (fila, certificado, fotos, llega, parteLlegado) => enviarParte(supabase, fila, certificado, fotos, llega, parteLlegado)), [supabase])
@@ -49,9 +63,39 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   }, [cola, authId])
 
   useEffect(() => {
-    // Se quita de la dirección: al recargar o al volver al inicio ya no se elige otra vez.
-    if (delQR) window.history.replaceState(null, '', window.location.pathname)
-  }, [delQR])
+    // Debajo de todo, Inicio. El QR se quita de la dirección: al recargar ya no se elige otra vez.
+    window.history.replaceState({ pantalla: 'inicio' }, '', window.location.pathname)
+    if (pantallaActual.current !== 'inicio') window.history.pushState({ pantalla: pantallaActual.current }, '')
+  }, [])
+
+  useEffect(() => {
+    function alVolver(e: PopStateEvent) {
+      const pregunta = confirmarSalida.current
+      if (pregunta && !confirm(pregunta)) {
+        // Se queda: se vuelve a apuntar la pantalla de la que no ha salido.
+        window.history.pushState({ pantalla: pantallaActual.current }, '')
+        return
+      }
+      confirmarSalida.current = null
+      setDelQR('')
+      setPantalla(pantallaDe(e.state))
+    }
+    window.addEventListener('popstate', alVolver)
+    return () => window.removeEventListener('popstate', alVolver)
+  }, [])
+
+  function ir(p: Pantalla) {
+    window.history.pushState({ pantalla: p }, '')
+    setPantalla(p)
+  }
+
+  /** El botón «← Inicio»: es lo mismo que «atrás», pero sin preguntar, como hasta ahora. */
+  function volver() {
+    confirmarSalida.current = null
+    window.history.back()
+  }
+
+  const proteger = useCallback((pregunta: string | null) => { confirmarSalida.current = pregunta }, [])
 
   useEffect(() => {
     // Si la persona sale antes de que llegue la respuesta, la respuesta se descarta.
@@ -113,26 +157,27 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
             <div className="fila">
               {/* La consulta solo mira: no registra partes. */}
               {carga.acceso.perfil !== 'consulta' && (
-                <button className="btn prim" onClick={() => setPantalla('parte')}>Registrar parte</button>
+                <button className="btn prim" onClick={() => ir('parte')}>Registrar parte</button>
               )}
-              <button className="btn" onClick={() => setPantalla('huecos')}>Ver qué documentos faltan</button>
+              <button className="btn" onClick={() => ir('huecos')}>Ver qué documentos faltan</button>
               {/* Solo la administración y las empresas pueden archivar. La base de datos lo comprueba igualmente. */}
-              {puedeSubir(carga.acceso) && <button className="btn" onClick={() => setPantalla('subir')}>Subir documentos</button>}
+              {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
             </div>
           </>
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (
-          <Huecos supabase={supabase} volver={() => setPantalla('inicio')} />
+          <Huecos supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'parte' && carga.acceso.perfil !== 'consulta' && (
           <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
-            volver={() => { setDelQR(''); setPantalla('inicio') }} />
+            proteger={proteger} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'subir' && (
-          <Subir supabase={supabase} esEmpresa={carga.acceso.perfil === 'empresa'} volver={() => setPantalla('inicio')} />
+          <Subir supabase={supabase} esEmpresa={carga.acceso.perfil === 'empresa'} proteger={proteger}
+            volver={volver} />
         )}
 
         {carga.paso === 'sin-acceso' && (

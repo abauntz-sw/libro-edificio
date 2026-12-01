@@ -4,7 +4,7 @@ import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
 import { Parte } from './Parte.tsx'
-import { enviarParte } from './parte.ts'
+import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
@@ -20,7 +20,9 @@ type Carga =
 export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId: string }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
-  const [pantalla, setPantalla] = useState<'inicio' | 'huecos' | 'subir' | 'parte'>('inicio')
+  // Un QR de instalación abre directamente el formulario de parte con esa instalación (tarea 2.2).
+  const [delQR, setDelQR] = useState(() => instalacionDelEnlace(window.location.search))
+  const [pantalla, setPantalla] = useState<'inicio' | 'huecos' | 'subir' | 'parte'>(delQR ? 'parte' : 'inicio')
   // La cola de partes de este móvil. Ver cola.ts.
   const cola = useMemo(() => new Cola(almacenIndexedDB(),
     (fila, certificado, fotos, llega, parteLlegado) => enviarParte(supabase, fila, certificado, fotos, llega, parteLlegado)), [supabase])
@@ -45,6 +47,11 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       document.removeEventListener('visibilitychange', reintentar)
     }
   }, [cola, authId])
+
+  useEffect(() => {
+    // Se quita de la dirección: al recargar o al volver al inicio ya no se elige otra vez.
+    if (delQR) window.history.replaceState(null, '', window.location.pathname)
+  }, [delQR])
 
   useEffect(() => {
     // Si la persona sale antes de que llegue la respuesta, la respuesta se descarta.
@@ -97,7 +104,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
         )}
         {carga.paso === 'listo' && <Pendientes cola={cola} authId={authId} recuento={recuento} />}
 
-        {carga.paso === 'listo' && pantalla === 'inicio' && (
+        {/* La consulta no registra partes: si escanea un QR, ve el inicio. */}
+        {carga.paso === 'listo' && (pantalla === 'inicio' || (pantalla === 'parte' && carga.acceso.perfil === 'consulta')) && (
           <>
             <h1>Inicio</h1>
             <p>Has entrado en el Libro de <b>{carga.acceso.edificio}</b>.</p>
@@ -118,8 +126,9 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           <Huecos supabase={supabase} volver={() => setPantalla('inicio')} />
         )}
 
-        {carga.paso === 'listo' && pantalla === 'parte' && (
-          <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} volver={() => setPantalla('inicio')} />
+        {carga.paso === 'listo' && pantalla === 'parte' && carga.acceso.perfil !== 'consulta' && (
+          <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
+            volver={() => { setDelQR(''); setPantalla('inicio') }} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'subir' && (

@@ -37,11 +37,13 @@ function Miniatura({ foto }: { foto: Blob }) {
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
  */
-export function Parte({ supabase, authId, acceso, cola, volver }: {
+export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', volver }: {
   supabase: SupabaseClient
   authId: string
   acceso: Acceso
   cola: Cola
+  /** La instalación del QR escaneado, o '' si se entra desde el inicio (tarea 2.2). */
+  instalacionInicial?: string
   volver: () => void
 }) {
   const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
@@ -67,6 +69,15 @@ export function Parte({ supabase, authId, acceso, cola, volver }: {
     )
     return () => { vigente = false }
   }, [supabase, authId, intento])
+
+  // Con las instalaciones ya leídas, se elige la del QR. Solo una vez: si la persona cambia, manda su elección.
+  const [qrAplicado, setQrAplicado] = useState(false)
+  useEffect(() => {
+    if (!datos || qrAplicado || !instalacionInicial) return
+    setQrAplicado(true)
+    if (datos.instalaciones.some(i => i.id === instalacionInicial)) setB(previo => ({ ...previo, instalacion: instalacionInicial }))
+    else setAviso('El código QR es de una instalación que no tienes a tu cargo. Elige una de la lista.')
+  }, [datos, qrAplicado, instalacionInicial])
 
   const hoy = hoyLocal()
   const tipos = tiposDe(acceso.perfil)

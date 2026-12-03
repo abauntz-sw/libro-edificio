@@ -1,7 +1,7 @@
 // Tarea 1.9 (issue #78): el Archivo y la Papelera.
 import { readFile } from 'node:fs/promises'
-import { expect, type Page, test } from '@playwright/test'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { abrir, SUPABASE, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -40,7 +40,7 @@ test('la administración busca, organiza, descarga y manda a la papelera, y lo r
   await expect(grupos.getByRole('button').last()).toHaveText(/^2021\s*1$/)
   await page.getByRole('group', { name: 'Organizar por' }).getByRole('button', { name: 'Instalación' }).click()
 
-  // Los caducados y los que caducan en 90 días o menos, señalados.
+  // Los caducados y los que caducan en menos de 90 días, señalados.
   await page.getByRole('button', { name: 'Caducados o por caducar' }).click()
   expect(await titulos(page)).toEqual(['Revisión anual de extintores', 'Contrato de calefacción'])
   await expect(lista(page).getByText('Caduca en 40 días')).toBeVisible()
@@ -125,7 +125,83 @@ test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su fi
   await expect(page.getByRole('status').filter({ hasText: 'está en la papelera' })).toBeInViewport({ ratio: 1 })
 })
 
-test('si el documento ya no se puede bajar, lo dice y no descarga nada', async ({ page, context }) => {
+/** Retiene las peticiones que cumplan la condición hasta que se llame a lo que devuelve. */
+async function retener(context: BrowserContext, cuales: (url: URL, metodo: string) => boolean) {
+  let soltar = () => {}
+  const espera = new Promise<void>(seguir => { soltar = seguir })
+  await context.route(`${SUPABASE}/**`, async ruta => {
+    if (cuales(new URL(ruta.request().url()), ruta.request().method())) await espera
+    await ruta.fallback()
+  })
+  return soltar
+}
+
+test('mientras siguen llegando documentos no se puede eliminar ninguno', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  // 504 documentos: dos tandas. La segunda se retiene.
+  for (let n = 1; n <= 500; n++) supabase.documentos.push({ ...supabase.documentos[0], id: `d-${n}`, titulo: `Documento ficticio ${n}`, fecha: '2020-01-01' })
+  await supabase.instalar(context)
+  const soltar = await retener(context, url => url.pathname.endsWith('/documentos') && url.searchParams.get('offset') === '500')
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+  await lista(page).getByRole('button', { name: /Revisión de la caldera/ }).click()
+  const eliminar = page.getByRole('article').getByRole('button', { name: 'Eliminar' })
+  await expect(eliminar).toBeDisabled()
+  soltar()
+  await expect(cuenta(page)).toHaveText('504 documentos')
+  await expect(eliminar).toBeEnabled()
+})
+
+test('lo que pasa con un documento no afecta a la ficha de otro', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  const soltarDescarga = await retener(context, url => url.pathname === '/functions/v1/archivos')
+  const soltarPapelera = await retener(context, (_url, metodo) => metodo === 'PATCH')
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+  const ficha = page.getByRole('article')
+
+  // Descarga la licencia y, sin esperar, abre la caldera: se puede descargar, no espera a la otra.
+  await lista(page).getByRole('button', { name: /Licencia de actividad/ }).click()
+  await ficha.getByRole('button', { name: 'Descargar' }).click()
+  await lista(page).getByRole('button', { name: /Revisión de la caldera/ }).click()
+  await expect(ficha.getByRole('button', { name: 'Descargar' })).toBeEnabled()
+  soltarDescarga()
+
+  // Elimina la caldera y, sin esperar, abre los extintores: su ficha sigue abierta.
+  await ficha.getByRole('button', { name: 'Eliminar' }).click()
+  await ficha.getByRole('button', { name: 'Sí, a la papelera' }).click()
+  await lista(page).getByRole('button', { name: /Revisión anual de extintores/ }).click()
+  soltarPapelera()
+  await expect(page.getByRole('status').filter({ hasText: '«Revisión de la caldera» está en la papelera' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Ficha de Revisión anual de extintores' })).toBeVisible()
+})
+
+test('sin red, al eliminar o recuperar pide probar otra vez, sin hablar de un botón que no está', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.documentos.find(d => d.id === 'd-licencia')!.eliminado_en = new Date().toISOString()
+  await supabase.instalar(context)
+  await abrir(page)
+  const sinRed = 'No hay conexión. Prueba otra vez cuando haya cobertura.'
+
+  await page.getByRole('button', { name: 'Archivo' }).click()
+  await lista(page).getByRole('button', { name: /Revisión de la caldera/ }).click()
+  await supabase.red(false)
+  await page.getByRole('article').getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('article').getByRole('button', { name: 'Sí, a la papelera' }).click()
+  await expect(page.getByRole('alert')).toHaveText(sinRed)
+
+  await supabase.red(true)
+  await page.getByRole('button', { name: '← Inicio' }).click()
+  await page.getByRole('button', { name: 'Papelera' }).click()
+  const recuperar = page.getByRole('button', { name: 'Recuperar «Licencia de actividad»' })
+  await recuperar.waitFor()
+  await supabase.red(false)
+  await recuperar.click()
+  await expect(page.getByRole('alert')).toHaveText(sinRed)
+})
+
+test('si el documento ya no se puede bajar, lo dice y no descarga nada',async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   await supabase.instalar(context)
   await abrir(page)

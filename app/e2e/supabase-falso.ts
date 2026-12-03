@@ -202,7 +202,12 @@ export class SupabaseFalso {
     const filtro = url.searchParams.get('eliminado_en')
     if (peticion.method() === 'GET') {
       const filas = this.documentos.filter(d => filtro === 'is.null' ? d.eliminado_en === null : filtro === 'not.is.null' ? d.eliminado_en !== null : true)
-      return ruta.fulfill({ status: 200, headers: CORS, json: ordenar(filas, url.searchParams.get('order') ?? '') })
+      // Por tandas, como PostgREST: offset=500&limit=500.
+      const desde = Number(url.searchParams.get('offset') ?? 0)
+      const cuantas = Number(url.searchParams.get('limit') ?? Infinity)
+      return ruta.fulfill({
+        status: 200, headers: CORS, json: ordenar(filas, url.searchParams.get('order') ?? '').slice(desde, desde + cuantas),
+      })
     }
     if (peticion.method() === 'PATCH') {
       const id = url.searchParams.get('id')?.replace(/^eq\./, '')

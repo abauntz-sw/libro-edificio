@@ -32,9 +32,9 @@ describe('caducidad', () => {
     expect(caducidad('2026-11-22', dia)).toEqual({ estado: 'caducado' })
     expect(caducidad('2026-11-23', dia)).toEqual({ estado: 'pronto', dias: 0 })
   })
-  it('pronto si caduca en 90 días o menos; vigente si falta más', () => {
-    expect(caducidad('2027-02-21', dia)).toEqual({ estado: 'pronto', dias: 90 })
-    expect(caducidad('2027-02-22', dia)).toEqual({ estado: 'vigente' })
+  it('pronto si faltan menos de 90 días, como en la vista avisos; vigente desde el día 90', () => {
+    expect(caducidad('2027-02-20', dia)).toEqual({ estado: 'pronto', dias: 89 })
+    expect(caducidad('2027-02-21', dia)).toEqual({ estado: 'vigente' })
   })
   it('cuenta bien los días aunque cambie la hora (finales de marzo)', () => {
     expect(caducidad('2027-04-01', '2027-03-20')).toEqual({ estado: 'pronto', dias: 12 })

@@ -106,12 +106,12 @@ export function hoy(ahora = new Date()): string {
 /** Días de una fecha a otra, las dos como 2026-11-23. */
 const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000)
 
-/** Si un documento está caducado, caduca pronto (en DIAS_AVISO días o menos) o sigue vigente. */
+/** Si un documento está caducado, caduca pronto (en menos de DIAS_AVISO días) o sigue vigente. */
 export function caducidad(caduca: string | null, dia = hoy()): Caducidad {
   if (!caduca) return { estado: 'sin' }
   const dias = diasEntre(dia, caduca)
   if (dias < 0) return { estado: 'caducado' }
-  if (dias <= DIAS_AVISO) return { estado: 'pronto', dias }
+  if (dias < DIAS_AVISO) return { estado: 'pronto', dias }
   return { estado: 'vigente' }
 }
 
@@ -127,8 +127,12 @@ export function textoCaducidad(c: Caducidad): string {
 export const fechaCorta = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
 
+/** Sin red, donde no hay botón «Reintentar»: al descargar, eliminar o recuperar un documento. */
+export const SIN_RED = 'No hay conexión. Prueba otra vez cuando haya cobertura.'
+
 /** El mensaje de un fallo al leer o cambiar algo. Sin red, lo dice así, que se entiende mejor. */
-export const mensajeError = (error: Error) => navigator.onLine ? error.message : 'No hay conexión. Cuando vuelva, pulsa Reintentar.'
+export const mensajeError = (error: Error, sinRed = 'No hay conexión. Cuando vuelva, pulsa Reintentar.') =>
+  navigator.onLine ? error.message : sinRed
 
 /** Minúsculas y sin acentos: «Calefacción» y «calefaccion» se encuentran igual. La ñ queda como n. */
 export const sinAcentos = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -216,8 +220,6 @@ export async function bajarDocumento(supabase: SupabaseClient, id: string): Prom
   if (!(respuesta.data instanceof Blob)) throw new Error('La función no ha devuelto el documento. Vuelve a intentarlo.')
   return respuesta.data
 }
-
-const SIN_RED = 'No hay conexión. Prueba otra vez cuando haya cobertura.'
 
 /** Lo que dice la función cuando no entrega el documento: «No se encuentra ese documento», por ejemplo. */
 async function motivoFuncion(error: unknown): Promise<string> {

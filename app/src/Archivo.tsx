@@ -5,7 +5,7 @@ import type { Acceso } from './acceso.ts'
 import {
   type Agrupar, aPapelera, bajarDocumento, buscar, type Caducidad, caducidad, type Catalogo, type Documento, enGrupo,
   fechaCorta as fecha, grupos, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
-  pideAtencion, textoCaducidad,
+  pideAtencion, SIN_RED, textoCaducidad,
 } from './archivo.ts'
 
 type Carga =
@@ -76,9 +76,9 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
   }
 
   function quitarDeLaLista(id: string) {
-    if (!listo) return
-    setCarga({ ...listo, documentos: listo.documentos.filter(d => d.id !== id) })
-    setAbierto(null)
+    // Con lo que haya en este momento, no con lo que había al pulsar: entretanto puede haber cambiado.
+    setCarga(c => c.paso === 'listo' ? { ...c, documentos: c.documentos.filter(d => d.id !== id) } : c)
+    setAbierto(a => a === id ? null : a)
   }
 
   return (
@@ -135,9 +135,11 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
             {/* Ocupa el sitio de la ficha que se acaba de eliminar, para que se vea sin mover la pantalla. */}
             {aviso && <p className="hecho" role="status">{aviso}</p>}
 
+            {/* key: cada documento estrena su ficha, sin el error ni la espera del anterior. */}
             {documento && (
               <Ficha
-                ref={ficha} supabase={supabase} acceso={acceso} documento={documento} catalogo={listo.catalogo} dia={dia}
+                key={documento.id} ref={ficha}
+                supabase={supabase} acceso={acceso} documento={documento} catalogo={listo.catalogo} dia={dia} completo={listo.completo}
                 cerrar={() => setAbierto(null)}
                 enviado={() => { quitarDeLaLista(documento.id); setAviso(`«${documento.titulo}» está en la papelera. Se puede recuperar desde allí.`) }}
               />
@@ -175,8 +177,10 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
 }
 
 /** La ficha de un documento: sus datos, la descarga y, para la administración, la papelera. */
-function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, cerrar, enviado }: {
+function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, cerrar, enviado }: {
   ref: Ref<HTMLElement>; supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
+  /** Ya han llegado todos los documentos. */
+  completo: boolean
   cerrar: () => void; enviado: () => void
 }) {
   const [ocupado, setOcupado] = useState<'' | 'bajando' | 'borrando'>('')
@@ -184,9 +188,6 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, cerrar, env
   const [error, setError] = useState('')
   const c = caducidad(d.caduca, dia)
   const instalaciones = nombresInstalaciones(d, catalogo)
-
-  // Al abrir otro documento, la ficha empieza de cero.
-  useEffect(() => { setConfirmar(false); setError('') }, [d.id])
 
   async function descargar() {
     setOcupado('bajando')
@@ -213,7 +214,7 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, cerrar, env
       await aPapelera(supabase, d.id, acceso.id ?? null)
       enviado()
     } catch (e) {
-      setError(sinConexion(e as Error))
+      setError(sinConexion(e as Error, SIN_RED))
       setOcupado('')
     }
   }
@@ -237,9 +238,10 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, cerrar, env
         <button className="btn prim" onClick={descargar} disabled={ocupado !== ''}>
           {ocupado === 'bajando' ? 'Descargando…' : 'Descargar'}
         </button>
-        {/* Solo la administración manda a la papelera. La base de datos lo comprueba igualmente. */}
+        {/* Solo la administración manda a la papelera. La base de datos lo comprueba igualmente.
+            Mientras siguen llegando documentos no se puede: el eliminado reaparecería y otro se saltaría. */}
         {acceso.perfil === 'admin' && !confirmar && (
-          <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== ''}>Eliminar</button>
+          <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== '' || !completo}>Eliminar</button>
         )}
         {acceso.perfil === 'admin' && confirmar && (
           <>

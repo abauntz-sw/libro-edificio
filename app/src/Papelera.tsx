@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import {
-  type Catalogo, type Documento, fechaCorta as fecha, leerCatalogo, leerDocumentos, mensajeError as sinConexion, recuperar,
+  type Catalogo, type Documento, fechaCorta as fecha, leerCatalogo, leerDocumentos, mensajeError as sinConexion, recuperar, SIN_RED,
 } from './archivo.ts'
 
 type Carga =
@@ -38,7 +38,7 @@ export function Papelera({ supabase, volver }: { supabase: SupabaseClient; volve
       setCarga(c => c.paso === 'listo' ? { ...c, documentos: c.documentos.filter(x => x.id !== d.id) } : c)
       setAviso(`«${d.titulo}» vuelve a estar en el Archivo.`)
     } catch (e) {
-      setError(sinConexion(e as Error))
+      setError(sinConexion(e as Error, SIN_RED))
     } finally {
       setOcupado(null)
     }

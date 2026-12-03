@@ -140,7 +140,8 @@ button.item:hover { background: var(--sup2); }
 .chip.crit { background: var(--crit-sua); color: var(--crit); }
 .chip.aviso { background: var(--aviso-sua); color: var(--aviso); }
 .chip.ok { background: var(--ok-sua); color: var(--ok); }
-.ficha { background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; padding: 18px; display: grid; gap: 16px; min-width: 0; }
+/* scroll-margin: al llevar la pantalla a la ficha, deja aire arriba y no queda bajo la muesca del móvil. */
+.ficha { background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; padding: 18px; display: grid; gap: 16px; min-width: 0; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
 .ficha h2 { font: 600 24px/1.2 var(--display); margin: 0; overflow-wrap: anywhere; }
 .ficha dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .ficha dt { color: var(--suave); }

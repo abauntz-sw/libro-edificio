@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useMemo, useState } from 'react'
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Acceso } from './acceso.ts'
 import {
   type Agrupar, aPapelera, bajarDocumento, buscar, type Caducidad, caducidad, type Catalogo, type Documento, enGrupo,
@@ -37,6 +38,7 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
   const [mostrar, setMostrar] = useState(DE_UNA_VEZ)
   const [abierto, setAbierto] = useState<string | null>(null)
   const [aviso, setAviso] = useState('')
+  const ficha = useRef<HTMLElement>(null)
   const esEmpresa = acceso.perfil === 'empresa'
 
   useEffect(() => {
@@ -64,9 +66,13 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
   const desdeArriba = <T,>(poner: (valor: T) => void) => (valor: T) => { poner(valor); setMostrar(DE_UNA_VEZ) }
 
   function abrir(id: string) {
-    setAbierto(id)
-    setAviso('')
-    window.scrollTo(0, 0)
+    // flushSync pinta la ficha ya. Sin él, aún no existiría al llevar la pantalla hasta ella.
+    flushSync(() => {
+      setAbierto(id)
+      setAviso('')
+    })
+    // En el móvil la ficha va debajo de los grupos: sin esto, parece que no pasa nada.
+    ficha.current?.scrollIntoView()
   }
 
   function quitarDeLaLista(id: string) {
@@ -85,8 +91,6 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
           placeholder="Busca por título, empresa, tipo o instalación" aria-label="Buscar documentos"
         />
       </div>
-
-      {aviso && <p className="hecho" role="status">{aviso}</p>}
 
       {carga.paso === 'cargando' && <p className="suave">Cargando los documentos…</p>}
 
@@ -128,9 +132,12 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
               </span>
             </div>
 
+            {/* Ocupa el sitio de la ficha que se acaba de eliminar, para que se vea sin mover la pantalla. */}
+            {aviso && <p className="hecho" role="status">{aviso}</p>}
+
             {documento && (
               <Ficha
-                supabase={supabase} acceso={acceso} documento={documento} catalogo={listo.catalogo} dia={dia}
+                ref={ficha} supabase={supabase} acceso={acceso} documento={documento} catalogo={listo.catalogo} dia={dia}
                 cerrar={() => setAbierto(null)}
                 enviado={() => { quitarDeLaLista(documento.id); setAviso(`«${documento.titulo}» está en la papelera. Se puede recuperar desde allí.`) }}
               />
@@ -168,8 +175,8 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
 }
 
 /** La ficha de un documento: sus datos, la descarga y, para la administración, la papelera. */
-function Ficha({ supabase, acceso, documento: d, catalogo, dia, cerrar, enviado }: {
-  supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
+function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, cerrar, enviado }: {
+  ref: Ref<HTMLElement>; supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
   cerrar: () => void; enviado: () => void
 }) {
   const [ocupado, setOcupado] = useState<'' | 'bajando' | 'borrando'>('')
@@ -212,7 +219,7 @@ function Ficha({ supabase, acceso, documento: d, catalogo, dia, cerrar, enviado 
   }
 
   return (
-    <article className="ficha" aria-label={`Ficha de ${d.titulo}`}>
+    <article ref={ref} className="ficha" aria-label={`Ficha de ${d.titulo}`}>
       <div className="fila" style={{ justifyContent: 'space-between' }}>
         <h2>{d.titulo}</h2>
         <button className="btn" onClick={cerrar}>Cerrar</button>

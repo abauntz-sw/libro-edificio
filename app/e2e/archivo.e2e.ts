@@ -100,6 +100,31 @@ test('la guarda ve el Archivo y descarga, pero no manda nada a la papelera ni la
   await expect(ficha.getByRole('button', { name: 'Eliminar' })).toHaveCount(0)
 })
 
+test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su ficha', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  // Con las dos que ya hay, 12. En el móvil, los grupos ocupan más de una pantalla y la ficha va debajo.
+  for (let n = 1; n <= 10; n++) supabase.instalaciones.push({ id: `i-${n}`, nombre: `Instalación ficticia ${n}` })
+  await supabase.instalar(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+
+  const documento = lista(page).getByRole('button', { name: /Revisión de la caldera/ })
+  const ficha = page.getByRole('article', { name: 'Ficha de Revisión de la caldera' })
+  await documento.click()
+  await expect(ficha).toBeInViewport({ ratio: 1 })
+
+  // Si baja a la lista y pulsa el mismo documento, vuelve a verla.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await documento.click()
+  await expect(ficha).toBeInViewport({ ratio: 1 })
+
+  // Al eliminarlo, el aviso también se ve sin mover la pantalla.
+  await ficha.getByRole('button', { name: 'Eliminar' }).click()
+  await ficha.getByRole('button', { name: 'Sí, a la papelera' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'está en la papelera' })).toBeInViewport({ ratio: 1 })
+})
+
 test('si el documento ya no se puede bajar, lo dice y no descarga nada', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   await supabase.instalar(context)

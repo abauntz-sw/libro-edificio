@@ -93,6 +93,8 @@ export class SupabaseFalso {
   fotos = new Map<string, { parte: string; bytes: Buffer }>()
   /** Los documentos del Archivo y de la Papelera. Se cambian al mandarlos a la papelera o recuperarlos. */
   documentos = documentosDeEjemplo()
+  /** Las instalaciones del edificio. Un test puede añadir más. */
+  instalaciones = [...TABLAS.instalaciones]
   /** Los documentos que se han bajado, por identificador, en orden. */
   bajados: string[] = []
   modo: Modo = 'aceptar'
@@ -133,7 +135,9 @@ export class SupabaseFalso {
     if (peticion.method() === 'OPTIONS') return ruta.fulfill({ status: 204, headers: CORS })
 
     const tabla = url.pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1]
-    const filas = tabla === 'usuarios' ? [USUARIOS[this.perfil]] : tabla && TABLAS[tabla]
+    const filas = tabla === 'usuarios' ? [USUARIOS[this.perfil]]
+      : tabla === 'instalaciones' ? this.instalaciones
+      : tabla && TABLAS[tabla]
     if (filas && peticion.method() === 'GET') {
       // Con .maybeSingle() la librería pide un solo objeto.
       const unoSolo = (peticion.headers().accept ?? '').includes('vnd.pgrst.object')

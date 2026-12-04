@@ -85,12 +85,14 @@ Para ver qué tiene apuntado el proyecto: `npx -y supabase@3.1.0 migration list 
 - **Clave de servicio:** salta todos los permisos. Va solo en los secretos de las funciones de Supabase, nunca en el navegador, el móvil ni el ordenador de la oficina.
 - **Clave pública:** puede estar en la aplicación. Sin un usuario activo no da acceso a nada.
 - **Cambios de tablas:** cada cambio es una migración nueva. No edites una que ya esté aplicada.
-- **Fecha de las migraciones:** antes de fusionar un PR con una migración, mira si en `main` ya hay otra con fecha posterior. Si la hay, cambia la fecha del nombre del archivo por una más nueva. Así se aplican en el orden en que entran en `main`, y no hace falta `--include-all`. Si la migración ya se probó en un proyecto de desarrollo con la fecha vieja, apunta allí el cambio de nombre, sin volver a aplicarla:
+- **Fecha de las migraciones:** antes de fusionar un PR con una migración, mira si en `main` ya hay otra con fecha igual o posterior. Si la hay, cambia la fecha del nombre del archivo por una más nueva: cada fecha solo puede usarse una vez. Así se aplican en el orden en que entran en `main`, y no hace falta `--include-all`. Si la migración ya se probó en un proyecto de desarrollo con la fecha vieja, apunta allí el cambio de nombre, sin volver a aplicarla. Hazlo desde la rama, con el archivo ya renombrado:
 
   ```bash
   npx -y supabase@3.1.0 migration repair --remote --status reverted <fecha-vieja>
   npx -y supabase@3.1.0 migration repair --remote --status applied <fecha-nueva>
   ```
+
+  `migration repair` solo apunta la migración como aplicada: no la ejecuta. Vale **solo si su contenido no ha cambiado** desde que se probó. Si ha cambiado, el proyecto se quedaría con la versión vieja sin avisar: entonces deshaz a mano lo que hizo la vieja y aplica la nueva con `db push`.
 
 - **Permisos:** todo cambio de permisos lleva su comprobación en `tests/comprobar.mjs`.
 - **Documentos:** se crean con `registrar_documento`, no con un `insert` directo. Su ruta es siempre `documentos/AAAA/<id>.<extensión>`: una ficha no puede apuntar a otro archivo del repositorio.

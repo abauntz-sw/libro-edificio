@@ -134,11 +134,13 @@ export async function copiarDocumentos(repo: string, origen: string, documentos:
 }
 
 /**
- * Hace un único commit con lo copiado y lo sube. Si no hay nada nuevo, porque todo se subió en un intento anterior, no hace nada.
+ * Hace un commit con lo copiado en este envío y lo sube. Si no hay nada nuevo, porque todo se subió en un intento anterior, no hace nada.
  * Devuelve si ha hecho commit.
  */
 export async function guardarYSubir(repo: string, mensaje: string): Promise<boolean> {
-  await git(repo, 'add', '--', 'documentos')
+  // --no-all: solo lo nuevo o cambiado. Si un archivo de un envío anterior desaparece de la copia temporal
+  // (lo quita un antivirus, por ejemplo), con un `add` normal este commit lo borraría del repositorio.
+  await git(repo, 'add', '--no-all', '--', 'documentos')
   const pendientes = await git(repo, 'diff', '--cached', '--name-only')
   if (pendientes === '') return false
   await git(repo, 'commit', '-m', mensaje)

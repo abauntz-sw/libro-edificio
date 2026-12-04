@@ -208,7 +208,7 @@ El identificador lo crea el móvil, así reenviar un parte no lo duplica. Si el 
 - **Archivos en GitHub:** 100 MB como máximo por archivo. Los mayores se reducen o se dejan fuera.
 - **Tamaño del repositorio:** se recomienda no pasar de 10 GB. Las fotos se comprimen en el móvil.
 - **Escrituras en GitHub:** deben ir de una en una. La función reintenta si hay conflicto.
-- **Cargas grandes:** van por la herramienta local, en un único commit por lote.
+- **Cargas grandes:** van por la herramienta local, en envíos de como mucho 500 MB, con un commit cada uno (GitHub no acepta más de 2 GB de una vez).
 - **Funciones de Supabase:** 256 MB de memoria y 150 segundos de espera. Empezamos con 25 MB por archivo en la web, a confirmar con pruebas.
 - **Eliminar:** es enviar a la papelera. El archivo sigue en el historial de Git. Una supresión por RGPD exige reescribir ese historial y es un procedimiento excepcional.
 
@@ -250,8 +250,8 @@ Cada tarea debe ir en su propia rama y entrar por **Pull Request** con descripci
 1. `escanear` lista carpetas y archivos en una hoja de cálculo, con huella y aviso de duplicados.
 2. Una persona marca qué entra y rellena tipo, título, fecha, emisor e instalaciones.
 3. `importar` comprueba toda la hoja con la base de datos, sin escribir nada. Con `--simular` se queda aquí.
-4. Copia los archivos al clon del repositorio y hace un único commit y push.
-5. Registra cada documento con `registrar_documento`, usando la sesión de una persona administradora.
+4. Reparte lo marcado en envíos de como mucho 500 MB. De cada envío copia los archivos a una copia temporal del repositorio y hace un commit y un push.
+5. Registra los documentos de cada envío con `registrar_documento`, usando la sesión de una persona administradora, antes de pasar al siguiente.
 
 El identificador se calcula a partir del edificio y la huella. Así, si la carga se corta, se puede repetir sin duplicar nada. La herramienta no usa nunca la clave de servicio.
 

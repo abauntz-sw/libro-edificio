@@ -188,6 +188,23 @@ test('no trae al equipo los documentos que ya había en el repositorio', async (
   expect(commitsEnServidor()).toBe(2)
 })
 
+test('si un archivo de un envío anterior desaparece de la copia temporal, el siguiente envío no lo borra del repositorio', async () => {
+  const [primero, segundo] = await preparar({ 'a/uno.pdf': 'uno', 'b/dos.pdf': 'dos' })
+
+  await conCopiaTemporal(direccion, [primero.ruta, segundo.ruta], async copia => {
+    await copiarDocumentos(copia, origen, [primero])
+    await guardarYSubir(copia, 'Envío 1')
+    // Entre un envío y otro, algo lo quita de la copia: un antivirus, por ejemplo.
+    await rm(join(copia, primero.ruta))
+    await copiarDocumentos(copia, origen, [segundo])
+    await guardarYSubir(copia, 'Envío 2')
+  })
+
+  expect(commitsEnServidor()).toBe(2)
+  expect(contenidoEnServidor(primero.ruta)).toBe(contenidoDe(join(origen, 'a/uno.pdf')))
+  expect(contenidoEnServidor(segundo.ruta)).toBe(contenidoDe(join(origen, 'b/dos.pdf')))
+})
+
 test('no sobrescribe un archivo del repositorio que tiene otro contenido', async () => {
   const [doc] = await preparar({ 'a/uno.pdf': 'uno' })
   // Alguien ha subido antes otra cosa a esa misma ruta.

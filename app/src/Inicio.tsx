@@ -1,16 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
+import { Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
 import { Parte } from './Parte.tsx'
 import { enviarParte, instalacionDelEnlace } from './parte.ts'
+import { Papelera } from './Papelera.tsx'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
 
-type Pantalla = 'inicio' | 'huecos' | 'subir' | 'parte'
-const PANTALLAS: readonly string[] = ['inicio', 'huecos', 'subir', 'parte']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -153,17 +155,30 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           <>
             <h1>Inicio</h1>
             <p>Has entrado en el Libro de <b>{carga.acceso.edificio}</b>.</p>
-            <p className="suave">La aplicación está en construcción. Pronto verás aquí los documentos y las revisiones.</p>
+            <p className="suave">La aplicación está en construcción. Pronto verás aquí las revisiones y los avisos.</p>
             <div className="fila">
               {/* La consulta solo mira: no registra partes. */}
               {carga.acceso.perfil !== 'consulta' && (
                 <button className="btn prim" onClick={() => ir('parte')}>Registrar parte</button>
               )}
+              <button className="btn" onClick={() => ir('archivo')}>
+                {carga.acceso.perfil === 'empresa' ? 'Tus documentos' : 'Archivo'}
+              </button>
               <button className="btn" onClick={() => ir('huecos')}>Ver qué documentos faltan</button>
               {/* Solo la administración y las empresas pueden archivar. La base de datos lo comprueba igualmente. */}
               {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
+              {/* La papelera solo la ve la administración. */}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
             </div>
           </>
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'archivo' && (
+          <Archivo supabase={supabase} acceso={carga.acceso} volver={volver} />
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'papelera' && (
+          <Papelera supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (

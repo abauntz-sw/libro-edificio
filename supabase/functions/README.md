@@ -2,10 +2,11 @@
 
 Programas pequeños que se ejecutan en Supabase, no en el navegador. Sirven para guardar ahí las claves que el navegador no debe ver.
 
-Hay dos:
+Hay tres:
 
 - `archivos`: sube y descarga los documentos y las fotos de los partes.
 - `exportar`: cada noche deja el índice de cada edificio en su repositorio. Está explicada al final, en [«Qué hace `exportar`»](#qué-hace-exportar).
+- `usuarios`: da de alta a una persona y le envía el correo para entrar. También al final, en [«Qué hace `usuarios`»](#qué-hace-usuarios).
 
 ## Qué hace `archivos`
 
@@ -198,7 +199,7 @@ curl "https://<referencia>.supabase.co/functions/v1/archivos?id=<el-mismo-uuid>"
 
 ## Tests
 
-Las funciones se ejecutan con [Deno](https://deno.com), así que los tests también. Desde la carpeta de cada función, `supabase/functions/archivos/` o `supabase/functions/exportar/`:
+Las funciones se ejecutan con [Deno](https://deno.com), así que los tests también. Desde la carpeta de cada función, `supabase/functions/archivos/`, `supabase/functions/exportar/` o `supabase/functions/usuarios/`:
 
 ```bash
 deno task tipos
@@ -305,3 +306,28 @@ Tiene que salir `200`, y en el repositorio del edificio, un commit «Actualiza e
   ```
 
 - **En la oficina:** la copia tiene su propia comprobación. Está en la carpeta `copia/` del repositorio del edificio.
+
+## Qué hace `usuarios`
+
+Invita a una persona al Libro. Solo puede usarla la administración del edificio.
+
+| Petición | Qué hace |
+|---|---|
+| `POST /usuarios` con `accion: 'invitar'` | Crea la cuenta, la ficha y, si hace falta, el contacto, y envía el correo |
+| `POST /usuarios` con `accion: 'reenviar'` | Vuelve a enviar el correo. Si la ficha no tenía cuenta, la crea |
+
+Cambiar el perfil o dar de baja no pasa por aquí: lo hace la aplicación en la base de datos.
+
+**Dos claves.** Con la sesión de quien llama comprueba que es de la administración y crea la ficha. Así manda la base de datos, y en la actividad queda quién dio el alta. La clave secreta solo se usa para las cuentas de Supabase Auth.
+
+**Todo o nada.** La cuenta y la ficha no caben en una sola transacción, porque están en sitios distintos. Si un paso falla, la función deshace los anteriores. También si no sale el correo.
+
+**Una cuenta que nadie usa se cambia por otra nueva.** Si ya hay una con ese correo y no es de nadie del Libro, se borra. Podría ser de alguien que se registró con una contraseña, y entraría con ella.
+
+**El correo** es el mismo de la pantalla de entrada: la plantilla «Magic Link», con el código y el enlace. El enlace vuelve a la web desde la que se invita, si está en las *Redirect URLs*.
+
+No necesita secretos propios: los de Supabase ya están en todas las funciones. Se publica igual que las demás:
+
+```bash
+npx -y supabase@3.1.0 functions deploy usuarios --remote=<referencia-del-proyecto> --use-api
+```

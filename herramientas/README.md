@@ -218,7 +218,7 @@ Copia `.env.ejemplo` como `.env` y rellénalo: la dirección del proyecto de Sup
 1. **Comprueba toda la hoja.** Tipo, título, fechas, instalaciones, y que cada archivo sigue en su sitio y no ha cambiado. Muestra todos los errores juntos, con su número de fila. Con un solo error no escribe nada.
 2. **Abre una copia temporal del repositorio.** Es parcial: de los documentos que ya hay en el repositorio no baja ninguno.
 3. **Reparte lo marcado en envíos** de como mucho 500 MB, en el orden del listado. GitHub no acepta más de 2 GB de una vez, y la documentación de un edificio puede pasar de eso. Si cabe todo en uno, es un solo envío, como antes.
-4. **Sube cada envío por separado.** Copia sus archivos a la copia temporal, en `documentos/AAAA/<id>.ext` (el año es el de la fecha del documento), hace un commit y lo sube. Los originales solo se leen.
+4. **Sube cada envío por separado.** Copia sus archivos a la copia temporal, en `documentos/AAAA/<fecha>_<tipo>_<descripción>_<id>.ext`, hace un commit y lo sube. El año es el de la fecha del documento. El nombre es el mismo que pone la función de archivos al subir desde la web: ver «Cómo se llaman los archivos» en el [README de las funciones](../supabase/functions/README.md). Los originales solo se leen.
 5. **Crea las fichas de ese envío** en Supabase con `registrar_documento`, antes de pasar al siguiente. Cada ficha guarda en `commit_sha` el commit de su envío.
 6. **Borra la copia temporal**, también si algo ha fallado, y muestra un resumen: cargados, saltados, con error y, si la subida se ha cortado, sin subir.
 7. **Aparta lo cargado a `[en-el-libro]`**, salvo con `--no-mover`. Ver el apartado siguiente.

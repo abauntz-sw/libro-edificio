@@ -37,11 +37,15 @@ function Miniatura({ foto }: { foto: Blob }) {
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
  */
-export function Parte({ supabase, authId, acceso, cola, volver }: {
+export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger, volver }: {
   supabase: SupabaseClient
   authId: string
   acceso: Acceso
   cola: Cola
+  /** La instalación del QR escaneado, o '' si se entra desde el inicio (tarea 2.2). */
+  instalacionInicial?: string
+  /** Avisa de si salir con «atrás» perdería algo, y con qué pregunta. `null`: se puede salir sin preguntar. */
+  proteger?: (pregunta: string | null) => void
   volver: () => void
 }) {
   const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
@@ -67,6 +71,22 @@ export function Parte({ supabase, authId, acceso, cola, volver }: {
     )
     return () => { vigente = false }
   }, [supabase, authId, intento])
+
+  // Con las instalaciones ya leídas, se elige la del QR. Solo una vez: si la persona cambia, manda su elección.
+  const [qrAplicado, setQrAplicado] = useState(false)
+  useEffect(() => {
+    if (!datos || qrAplicado || !instalacionInicial) return
+    setQrAplicado(true)
+    if (datos.instalaciones.some(i => i.id === instalacionInicial)) setB(previo => ({ ...previo, instalacion: instalacionInicial }))
+    else setAviso('El código QR es de una instalación que no tienes a tu cargo. Elige una de la lista.')
+  }, [datos, qrAplicado, instalacionInicial])
+
+  // Con algo escrito o adjuntado, «atrás» pregunta antes de salir. La instalación sola no cuenta: la pone el QR.
+  const empezado = Boolean(b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert)
+  useEffect(() => {
+    proteger?.(empezado ? 'El parte no se ha enviado. Si sales, se pierde lo que has escrito. ¿Salir igualmente?' : null)
+    return () => proteger?.(null)
+  }, [empezado, proteger])
 
   const hoy = hoyLocal()
   const tipos = tiposDe(acceso.perfil)

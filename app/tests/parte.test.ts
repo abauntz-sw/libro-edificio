@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { medidas } from '../src/fotos.ts'
 import {
   BORRADOR_VACIO, type Borrador, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
-  formularioFoto, type Foto, hoyLocal, type Llegada, leerCertificado, loQueLleva, puedeAdjuntarCertificado, type Revision,
+  formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, loQueLleva, puedeAdjuntarCertificado, type Revision,
   revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
@@ -268,5 +268,17 @@ describe('enviarParte', () => {
     const { supabase, llegadas } = supabaseDeMentira(errorFuncion(503))
     expect(await enviarParte(supabase, fila, certificado, [foto('f1')])).toEqual({ tipo: 'sin-conexion' })
     expect(llegadas).toEqual(['certificado c1'])
+  })
+})
+
+describe('instalacionDelEnlace', () => {
+  it('lee la instalación del enlace del QR', () => {
+    expect(instalacionDelEnlace('?instalacion=17b0d1ce-27f1-5213-a55e-2c4f054f1276')).toBe('17b0d1ce-27f1-5213-a55e-2c4f054f1276')
+    expect(instalacionDelEnlace('?instalacion=abc&equipo=2')).toBe('abc')
+  })
+  it('sin instalación en el enlace devuelve vacío', () => {
+    expect(instalacionDelEnlace('')).toBe('')
+    expect(instalacionDelEnlace('?equipo=2')).toBe('')
+    expect(instalacionDelEnlace('?instalacion=')).toBe('')
   })
 })

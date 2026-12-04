@@ -93,6 +93,14 @@ export interface Borrador {
 
 export const BORRADOR_VACIO: Borrador = { instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '' }
 
+/**
+ * La instalación que trae el enlace de un código QR (`?instalacion=<id>`), o '' si no trae ninguna (tarea 2.2).
+ * Solo la lee: si la persona la tiene a su cargo lo decide el formulario con sus instalaciones.
+ */
+export function instalacionDelEnlace(busqueda: string): string {
+  return new URLSearchParams(busqueda).get('instalacion')?.trim() ?? ''
+}
+
 /** Dice qué falta para poder enviar, o `undefined` si el parte está listo. */
 export function faltaEnParte(b: Borrador, revision: Revision | undefined, hoy: string): string | undefined {
   if (!b.instalacion || !b.tipo || !b.descripcion.trim()) return 'Elige dónde y qué has hecho, y cuéntalo en una frase.'

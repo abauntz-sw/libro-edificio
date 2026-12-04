@@ -82,6 +82,34 @@ Esa migración se aplica después de otras más nuevas. Antes de usarlo, comprue
 
 Para ver qué tiene apuntado el proyecto: `npx -y supabase@3.1.0 migration list --remote`.
 
+## Dar de alta a una persona a mano
+
+Lo normal es invitarla desde la aplicación, en **Usuarios**. A mano solo hace falta para la primera persona administradora de un edificio, porque todavía no hay nadie que pueda invitarla.
+
+Hacen falta dos cosas: su cuenta y su ficha. Si falta una, no puede entrar.
+
+1. **La cuenta.** En el panel de Supabase, **Authentication → Users → Add user → Create new user**. Escribe su correo y una contraseña larga al azar, que no se usará, y marca **Auto Confirm User**.
+2. **La ficha.** En **SQL Editor**, con su correo, su nombre y el nombre del edificio:
+
+```sql
+insert into public.usuarios (edificio_id, auth_id, nombre, email, perfil)
+select e.id, a.id, 'Administración de Ejemplo', a.email, 'admin'
+from auth.users a, public.edificios e
+where a.email = 'admin@example.com' and e.nombre = 'Albergue de Ejemplo (ficticio)'
+returning nombre, email, perfil;
+```
+
+Tiene que devolver una fila. Si no devuelve ninguna, el correo o el edificio no están bien escritos.
+
+Si la ficha ya existe pero no tiene cuenta, como las de `seed.sql`, enlázala:
+
+```sql
+update public.usuarios u set auth_id = a.id, email = a.email
+from auth.users a
+where a.email = 'vocal@example.com' and u.nombre = 'Vocal de Ejemplo'
+returning u.nombre, u.email, u.perfil;
+```
+
 ## Reglas
 
 - **Clave de servicio:** salta todos los permisos. Va solo en los secretos de las funciones de Supabase, nunca en el navegador, el móvil ni el ordenador de la oficina.

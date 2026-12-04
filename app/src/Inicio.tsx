@@ -10,9 +10,10 @@ import { Papelera } from './Papelera.tsx'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
+import { Usuarios } from './Usuarios.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'usuarios'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'usuarios']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -103,7 +104,12 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     // Si la persona sale antes de que llegue la respuesta, la respuesta se descarta.
     let vigente = true
     conRecuerdo(CLAVE.acceso(authId), () => leerAcceso(supabase, authId)).then(
-      ({ datos: acceso, deMemoria }) => vigente && setCarga(acceso ? { paso: 'listo', acceso, deMemoria } : { paso: 'sin-acceso' }),
+      ({ datos: acceso, deMemoria }) => {
+        if (!vigente) return
+        setCarga(acceso ? { paso: 'listo', acceso, deMemoria } : { paso: 'sin-acceso' })
+        // Para que la administración vea quién no ha entrado nunca. Si falla, no importa: se apuntará la próxima vez.
+        if (acceso && !deMemoria) supabase.rpc('anotar_acceso').then(() => {}, () => {})
+      },
       (error: Error) => vigente && setCarga({
         paso: 'error',
         mensaje: navigator.onLine ? error.message : 'No hay conexión. Cuando vuelva, pulsa Reintentar.',
@@ -169,6 +175,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
               {/* La papelera solo la ve la administración. */}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('usuarios')}>Usuarios</button>}
             </div>
           </>
         )}
@@ -179,6 +186,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
         {carga.paso === 'listo' && pantalla === 'papelera' && (
           <Papelera supabase={supabase} volver={volver} />
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'usuarios' && carga.acceso.perfil === 'admin' && (
+          <Usuarios supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (

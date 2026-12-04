@@ -51,6 +51,17 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
+## Usuarios
+
+Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración.
+
+- **Invitar:** nombre, correo y perfil. Le llega un correo con un enlace y un código para entrar. Una guarda o una empresa necesita su ficha de contacto: se elige, o se crea al invitar.
+- **Editar:** el nombre, el perfil, el contacto y el último día de acceso. El correo no se cambia: es el de su cuenta.
+- **Reenviar invitación:** solo a quien no ha entrado nunca.
+- **Dar de baja y reactivar:** quien está de baja no ve nada, aunque tenga la sesión abierta. Sus partes y documentos se conservan. La base de datos no deja el edificio sin administración.
+
+Invitar usa la función `usuarios`. Cada vez que alguien abre la aplicación se apunta su último acceso, con `anotar_acceso`.
+
 ## Sin cobertura
 
 En el refugio a menudo no hay red. Ningún parte se pierde por eso:

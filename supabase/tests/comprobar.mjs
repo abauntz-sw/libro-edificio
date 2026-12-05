@@ -324,6 +324,36 @@ await como('admin', async () => {
   ok(await cuenta(`select 1 from public.partes where descripcion = 'Prueba' and revision_id is null`) === 1, 'borrar una revisión conserva sus partes')
 })
 
+console.log('\nInstalaciones desde la aplicación')
+// Sin `returning id`, como la aplicación: devolver la fila nueva exige poder leerla, y veo_instalacion
+// la busca en la tabla, donde dentro de la misma orden todavía no está.
+const nuevaInstalacion = async nombre => {
+  const id = crypto.randomUUID()
+  await db.query(`insert into public.instalaciones (id, edificio_id, nombre, tipo_id, estado)
+    values ($1, $2, $3, 'electricidad', 'activa')`, [id, edificio, nombre])
+  return id
+}
+for (const quien of ['consulta', 'guarda', 'calor']) {
+  await como(quien, async () => ok(await falla(() => nuevaInstalacion('Grupo electrógeno')), `${quien} no da de alta instalaciones`))
+}
+await como('admin', async () => {
+  const id = await nuevaInstalacion('Grupo electrógeno')
+  await db.query(`insert into public.revisiones (edificio_id, instalacion_id, descripcion, periodicidad_meses) values ($1, $2, 'Prueba', 12)`, [edificio, id])
+  ok(!await falla(() => db.query('update public.instalaciones set estado = $1, marca = $2 where id = $3', ['fuera-de-servicio', 'Marca Ficticia', id])),
+    'la administración cambia una instalación')
+  ok(await falla(() => nuevaInstalacion('Grupo electrógeno')), 'no se repite el nombre de una instalación')
+  await db.query('delete from public.instalaciones where id = $1', [id])
+  ok(await cuenta('select 1 from public.revisiones where instalacion_id = $1', [id]) === 0,
+    'borrar una instalación sin documentos ni partes borra también sus revisiones previstas')
+})
+await como('admin', async () => {
+  ok(await falla(() => db.query('delete from public.instalaciones where id = $1', [extintores])), 'una instalación con partes no se borra')
+  const id = await nuevaInstalacion('Cuadro secundario')
+  const documento = (await filas('select id from public.documentos limit 1'))[0].id
+  await db.query('insert into public.documento_instalaciones (edificio_id, documento_id, instalacion_id) values ($1, $2, $3)', [edificio, documento, id])
+  ok(await falla(() => db.query('delete from public.instalaciones where id = $1', [id])), 'una instalación con documentos no se borra')
+})
+
 console.log('\nUsuarios')
 await como('admin', async () => {
   ok(await falla(() => db.query(`update public.usuarios set activo = false where perfil = 'admin'`)), 'no se puede dejar el edificio sin administración')

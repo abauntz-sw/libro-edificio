@@ -4,6 +4,7 @@ import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
 import { Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
+import { Instalaciones } from './Instalaciones.tsx'
 import { Parte } from './Parte.tsx'
 import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Papelera } from './Papelera.tsx'
@@ -11,8 +12,8 @@ import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -169,6 +170,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
               {/* La papelera solo la ve la administración. */}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('instalaciones')}>Instalaciones</button>}
             </div>
           </>
         )}
@@ -179,6 +181,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
         {carga.paso === 'listo' && pantalla === 'papelera' && (
           <Papelera supabase={supabase} volver={volver} />
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'instalaciones' && carga.acceso.perfil === 'admin' && (
+          <Instalaciones supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (

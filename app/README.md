@@ -64,7 +64,7 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
 
-En un móvil compartido, cada persona solo envía los suyos. Al salir con partes pendientes, la aplicación avisa: se quedan en el móvil y se envían cuando esa persona vuelva a entrar.
+En un móvil compartido, cada persona solo envía los suyos. Al cerrar la sesión con partes pendientes, la aplicación avisa: se quedan en el móvil y se envían cuando esa persona vuelva a entrar.
 
 Un envío que tarda más de 20 segundos se da por no llegado. Si en realidad llegó, el siguiente intento no lo duplica.
 

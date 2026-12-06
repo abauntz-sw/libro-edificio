@@ -221,14 +221,14 @@ export async function bajarDocumento(supabase: SupabaseClient, id: string): Prom
   return respuesta.data
 }
 
-/** Lo que dice la función cuando no entrega el documento: «No se encuentra ese documento», por ejemplo. */
-async function motivoFuncion(error: unknown): Promise<string> {
+/** Lo que dice una función cuando falla: «No se encuentra ese documento», por ejemplo. `que` es por si no dice nada. */
+export async function motivoFuncion(error: unknown, que = 'No se ha podido bajar el documento'): Promise<string> {
   const respuesta: unknown = (error as { context?: unknown } | null)?.context
   // Sin respuesta, es la red.
   if (!(respuesta instanceof Response)) return SIN_RED
   if (respuesta.status === 401) return 'La sesión ha caducado. Vuelve a entrar.'
   const cuerpo = await respuesta.json().catch(() => null) as { error?: string } | null
-  return cuerpo?.error ?? `No se ha podido bajar el documento (la función respondió ${respuesta.status}).`
+  return cuerpo?.error ?? `${que} (la función respondió ${respuesta.status}).`
 }
 
 /** Manda un documento a la papelera. Solo puede la administración: la base de datos lo comprueba. */

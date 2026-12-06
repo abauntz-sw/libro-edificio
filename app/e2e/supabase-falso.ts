@@ -37,6 +37,7 @@ const USUARIOS: Record<PerfilFalso, unknown> = {
 }
 
 const TABLAS: Record<string, unknown[]> = {
+  contactos: [{ id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' }],
   edificios: [{ nombre: 'Albergue de Ejemplo (ficticio)' }],
   instalaciones: [{ id: 'i-incendios', nombre: 'Protección contra incendios' }, { id: 'i-calor', nombre: 'Calefacción y agua caliente' }],
   tipos_documento: [{ id: 'certificado', nombre: 'Certificado' }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' }, { id: 'licencia', nombre: 'Licencia' }],
@@ -95,6 +96,17 @@ export class SupabaseFalso {
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
   instalaciones = [...TABLAS.instalaciones]
+  /** La lista de Configuración › Usuarios. */
+  usuarios: Record<string, unknown>[] = [{
+    id: 'u-admin', nombre: 'Administración de Ejemplo', email: 'admin@example.com', perfil: 'admin', contacto_id: null,
+    acceso_caduca: null, activo: true, ultimo_acceso: '2026-12-01T10:00:00Z',
+  }]
+  /** Lo que ha recibido la función «usuarios», en orden. */
+  invitaciones: Record<string, string>[] = []
+  /** Si no está vacío, la función «usuarios» contesta con este error. */
+  errorInvitar = ''
+  /** Cuántas veces se ha apuntado el acceso. */
+  accesos = 0
   /** Los documentos que se han bajado, por identificador, en orden. */
   bajados: string[] = []
   modo: Modo = 'aceptar'
@@ -135,7 +147,8 @@ export class SupabaseFalso {
     if (peticion.method() === 'OPTIONS') return ruta.fulfill({ status: 204, headers: CORS })
 
     const tabla = url.pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1]
-    const filas = tabla === 'usuarios' ? [USUARIOS[this.perfil]]
+    // Por auth_id, la aplicación pide la ficha de quien ha entrado. Sin él, la lista de usuarios.
+    const filas = tabla === 'usuarios' ? (url.searchParams.has('auth_id') ? [USUARIOS[this.perfil]] : this.usuarios)
       : tabla === 'instalaciones' ? this.instalaciones
       : tabla && TABLAS[tabla]
     if (filas && peticion.method() === 'GET') {
@@ -145,6 +158,35 @@ export class SupabaseFalso {
     }
 
     if (tabla === 'documentos') return this.contestarDocumentos(ruta, url)
+
+    if (url.pathname === '/rest/v1/rpc/anotar_acceso') {
+      this.accesos++
+      return ruta.fulfill({ status: 204, headers: CORS, body: '' })
+    }
+
+    if (tabla === 'usuarios' && peticion.method() === 'PATCH') {
+      const usuario = this.usuarios.find(u => `eq.${u.id}` === url.searchParams.get('id'))
+      const cambios = peticion.postDataJSON() as Record<string, unknown>
+      // Como proteger_ultimo_admin, con una sola persona administradora.
+      if (usuario?.perfil === 'admin' && (cambios.activo === false || (cambios.perfil ?? 'admin') !== 'admin')) {
+        return ruta.fulfill({ status: 400, headers: CORS, json: { code: 'P0001', message: 'El edificio debe conservar al menos una persona administradora activa', details: null, hint: null } })
+      }
+      if (usuario) Object.assign(usuario, cambios)
+      return ruta.fulfill({ status: 204, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${usuario ? 1 : 0}` }, body: '' })
+    }
+
+    if (url.pathname === '/functions/v1/usuarios') {
+      if (this.errorInvitar) return ruta.fulfill({ status: 409, headers: CORS, json: { error: this.errorInvitar } })
+      const datos = peticion.postDataJSON() as Record<string, string>
+      this.invitaciones.push(datos)
+      if (datos.accion === 'invitar') {
+        this.usuarios.push({
+          id: `u-${this.usuarios.length}`, nombre: datos.nombre, email: datos.correo, perfil: datos.perfil, contacto_id: null,
+          acceso_caduca: datos.caduca || null, activo: true, ultimo_acceso: null,
+        })
+      }
+      return ruta.fulfill({ status: 201, headers: CORS, json: { id: 'u' } })
+    }
 
     if (url.pathname === '/functions/v1/archivos' && peticion.method() === 'GET') {
       // Como la función de verdad: entrega el PDF de un documento que se ve, y si no, 404.

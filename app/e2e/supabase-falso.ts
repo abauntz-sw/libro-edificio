@@ -189,6 +189,9 @@ export class SupabaseFalso {
       return ruta.fulfill({ status: 201, headers: CORS, body: '' })
     }
 
+    // Cerrar sesión: la librería avisa a Auth aunque sea solo en este aparato.
+    if (url.pathname === '/auth/v1/logout' && peticion.method() === 'POST') return ruta.fulfill({ status: 204, headers: CORS, body: '' })
+
     this.desconocidas.push(`${peticion.method()} ${url.pathname}`)
     return ruta.fulfill({ status: 404, headers: CORS, json: { message: 'No existe en el Supabase de mentira' } })
   }

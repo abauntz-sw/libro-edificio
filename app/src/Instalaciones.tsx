@@ -79,7 +79,7 @@ export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; 
 
       {datos && abierta === null && (
         <>
-          <p className="suave">Lo que hay en el edificio. Las activas y las que están por confirmar salen en el formulario de parte.</p>
+          <p className="suave">Lo que hay en el edificio. Todas salen en el formulario de parte, menos las que «no aplican».</p>
           <div><button className="btn prim" onClick={() => abrir('nueva')}>Añadir instalación</button></div>
           {datos.instalaciones.length === 0 && <p className="lista vacio">Todavía no hay instalaciones.</p>}
           {porTipo(datos.instalaciones, datos.tipos).map(grupo => (

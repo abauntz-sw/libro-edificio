@@ -102,6 +102,8 @@ export class SupabaseFalso {
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
   instalaciones = [...TABLAS.instalaciones] as Record<string, unknown>[]
+  /** Las revisiones previstas, para contar las de cada instalación. Se borran con ella. */
+  revisionesPrevistas = [...TABLAS.revisiones] as { instalacion_id: string }[]
   /** Las empresas y personas del edificio. Se añaden al crear una empresa desde Instalaciones. */
   contactos: Record<string, unknown>[] = [
     { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
@@ -276,7 +278,7 @@ export class SupabaseFalso {
       const vacia = { tipo_id: 'otro', estado: 'activa', ubicacion: null, marca: null, modelo: null, numero_serie: null, ano_instalacion: null, empresa_id: null, notas: null }
       return ruta.fulfill({
         status: 200, headers: CORS, json: this.instalaciones.map(i => ({
-          ...vacia, ...i, documento_instalaciones: [{ count: documentos(String(i.id)) }], partes: [{ count: partes(String(i.id)) }], revisiones: [{ count: 0 }],
+          ...vacia, ...i, documento_instalaciones: [{ count: documentos(String(i.id)) }], partes: [{ count: partes(String(i.id)) }], revisiones: [{ count: this.revisionesPrevistas.filter(r => r.instalacion_id === i.id).length }],
         })),
       })
     }
@@ -297,6 +299,7 @@ export class SupabaseFalso {
       return fallo('23503', 'update or delete on table "instalaciones" violates foreign key constraint')
     }
     this.instalaciones = this.instalaciones.filter(x => x !== i)
+    this.revisionesPrevistas = this.revisionesPrevistas.filter(r => r.instalacion_id !== id)
     return hecho(204, i ? 1 : 0)
   }
 

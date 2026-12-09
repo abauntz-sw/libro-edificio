@@ -70,17 +70,21 @@ test('una instalación con documentos no se borra: se marca fuera de servicio', 
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Calefacción y agua caliente')
 })
 
-test('una instalación sin nada se borra', async ({ page, context }) => {
+test('una instalación sin documentos ni partes se borra, con sus revisiones previstas', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   supabase.instalaciones.push({ id: 'i-vacia', nombre: 'Antena', tipo_id: 'electricidad', estado: 'por-confirmar' })
+  supabase.revisionesPrevistas.push({ instalacion_id: 'i-vacia' }, { instalacion_id: 'i-vacia' })
   await supabase.instalar(context)
   await entrar(page)
   await expect(grupo(page, 'Electricidad')).toContainText('Por confirmar')
 
-  page.on('dialog', d => d.accept())
+  let pregunta = ''
+  page.on('dialog', d => { pregunta = d.message(); void d.accept() })
   await page.getByRole('button', { name: 'Editar Antena' }).click()
   await page.getByRole('button', { name: 'Borrar instalación' }).click()
   await expect(page.getByRole('status')).toHaveText('Borrada: Antena.')
+  expect(pregunta).toBe('¿Borrar «Antena»? También se borrarán sus 2 revisiones previstas.')
+  expect(supabase.revisionesPrevistas.filter(r => r.instalacion_id === 'i-vacia')).toEqual([])
   await expect(grupo(page, 'Electricidad')).toHaveCount(0)
 })
 

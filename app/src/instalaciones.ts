@@ -118,11 +118,15 @@ export function filaDe(b: Borrador, empresa: string | null) {
 }
 
 /** Pasa a lenguaje llano los errores de la base de datos al guardar o borrar. */
-function explicar(error: { code?: string; message: string }, que: string): Error {
-  // 23505: el nombre se repite. 23503: tiene documentos o partes que la usan.
+function explicar(error: { code?: string; message: string }, que: 'guardar' | 'borrar'): Error {
+  // 23505: el nombre se repite. 23503 al borrar: tiene documentos o partes que la usan.
+  // 23503 al guardar: la empresa elegida ya no existe (la ha borrado alguien mientras tanto).
   if (error.code === '23505') return new Error('Ya hay una instalación con ese nombre. Elige otro.')
-  if (error.code === '23503') return new Error('Tiene documentos o partes, así que no se puede borrar. Márcala como «Fuera de servicio» o «No aplica».')
-  return new Error(`No se ha podido ${que}: ${error.message}`)
+  if (error.code === '23503' && que === 'borrar') {
+    return new Error('Tiene documentos o partes, así que no se puede borrar. Márcala como «Fuera de servicio» o «No aplica».')
+  }
+  if (error.code === '23503') return new Error('La empresa elegida ya no existe. Vuelve a la lista y abre de nuevo la instalación.')
+  return new Error(`No se ha podido ${que} la instalación: ${error.message}`)
 }
 
 /**
@@ -148,7 +152,7 @@ export async function guardar(supabase: SupabaseClient, edificio: string, b: Bor
   const { error, count } = id
     ? await supabase.from('instalaciones').update(fila, { count: 'exact' }).eq('id', id)
     : await supabase.from('instalaciones').insert({ ...fila, edificio_id: edificio }, { count: 'exact' })
-  const fallo = error ? explicar(error, 'guardar la instalación')
+  const fallo = error ? explicar(error, 'guardar')
     : count === 0 ? new Error('No se ha podido guardar: no tienes permiso, o la instalación ya no está.') : null
   if (fallo) {
     if (creada) await supabase.from('contactos').delete().eq('id', creada)
@@ -159,7 +163,7 @@ export async function guardar(supabase: SupabaseClient, edificio: string, b: Bor
 /** Borra una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. */
 export async function borrar(supabase: SupabaseClient, id: string): Promise<void> {
   const { error, count } = await supabase.from('instalaciones').delete({ count: 'exact' }).eq('id', id)
-  if (error) throw explicar(error, 'borrar la instalación')
+  if (error) throw explicar(error, 'borrar')
   if (count === 0) throw new Error('No se ha podido borrar: no tienes permiso, o la instalación ya no está.')
 }
 

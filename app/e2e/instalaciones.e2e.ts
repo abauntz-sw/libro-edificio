@@ -31,8 +31,9 @@ test('añade una instalación con una empresa nueva, y sale en el formulario de 
   await page.getByLabel('Nombre de la empresa').fill('Electricidad Ficticia SL')
   await page.getByLabel('Año de instalación (opcional)').fill('20x9')
   await page.getByRole('button', { name: 'Añadir instalación' }).click()
-  // El año no vale: no se guarda nada.
-  expect(supabase.contactos).toHaveLength(1)
+  // El año no vale: no se guarda nada, tampoco la empresa.
+  const empresa = () => supabase.contactos.find(c => c.nombre === 'Electricidad Ficticia SL')
+  expect(empresa()).toBeUndefined()
   await page.getByLabel('Año de instalación (opcional)').fill('2019')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'Añadir instalación' }).click()
@@ -40,7 +41,8 @@ test('añade una instalación con una empresa nueva, y sale en el formulario de 
   await expect(page.getByRole('status')).toHaveText('Añadida: Grupo electrógeno.')
   await expect(grupo(page, 'Electricidad')).toContainText('Electricidad Ficticia SL')
   const nueva = supabase.instalaciones.find(i => i.nombre === 'Grupo electrógeno')
-  expect(nueva).toMatchObject({ tipo_id: 'electricidad', estado: 'activa', ano_instalacion: 2019, empresa_id: supabase.contactos[1].id })
+  expect(nueva).toMatchObject({ tipo_id: 'electricidad', estado: 'activa', ano_instalacion: 2019, empresa_id: empresa()?.id })
+  expect(empresa()).toMatchObject({ rol: 'mantenedora' })
 
   await page.getByRole('button', { name: '← Inicio' }).click()
   await page.getByRole('button', { name: 'Registrar parte' }).click()

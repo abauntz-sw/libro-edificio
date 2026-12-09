@@ -407,6 +407,10 @@ verify_jwt = false
 [functions.exportar]
 verify_jwt = false
 
+# Invitar a una persona. La función comprueba la sesión en su código, como `archivos`.
+[functions.usuarios]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

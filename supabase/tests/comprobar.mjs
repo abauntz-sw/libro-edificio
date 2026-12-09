@@ -375,6 +375,15 @@ await como('admin', async () => {
     'con otra administradora en vigor, sí se puede poner caducidad')
 })
 await como('admin', async () => ok(await falla(() => db.query(`update public.usuarios set auth_id = null where perfil = 'guarda'`)), 'no se cambia el enlace de la sesión'))
+// En esto se apoya la función «usuarios»: la ficha se crea con la sesión de quien invita.
+const nueva = '88888888-8888-4888-8888-888888888888'
+await db.query('insert into auth.users values ($1)', [nueva])
+const invitar = () => db.query(`insert into public.usuarios (edificio_id, auth_id, nombre, email, perfil)
+  values ($1, $2, 'Persona invitada', 'invitada@example.com', 'consulta')`, [edificio, nueva])
+await como('admin', async () => ok(!await falla(invitar), 'la administración da de alta a una persona con su cuenta'))
+for (const quien of ['consulta', 'guarda', 'calor', 'otro', 'anon']) {
+  await como(quien, async () => ok(await falla(invitar), `${quien} no da de alta a nadie`))
+}
 await como('guarda', async () => {
   await db.query(`update public.usuarios set perfil = 'admin' where perfil = 'guarda'`).catch(() => {})
   ok(await cuenta(`select 1 from public.usuarios where perfil = 'admin'`) === 0, 'guarda no se hace administrador')

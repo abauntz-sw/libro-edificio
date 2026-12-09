@@ -74,6 +74,12 @@ input, select, textarea {
 .btn.prim { background: var(--pino); border-color: var(--pino); color: var(--pino-fg); }
 .btn.grande { font-size: 18px; padding: 14px 18px; width: 100%; }
 .btn:disabled { opacity: .6; cursor: default; }
+/* Cerrar sesión: un enlace discreto al final de Inicio, lejos de los botones que se usan a diario. */
+.pie-sesion { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--linea); }
+.enlace {
+  font: 14px/1.2 var(--cuerpo); color: var(--suave); background: none; border: 0; padding: 8px 0;
+  text-decoration: underline; cursor: pointer;
+}
 
 /* Informe de huecos: una tarjeta por instalación con lo que le falta */
 .huecos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }

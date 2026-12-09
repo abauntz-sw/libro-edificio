@@ -15,7 +15,7 @@ jobs:
     # Una vez por cada función, cada una en su carpeta.
     strategy:
       matrix:
-        funcion: [archivos, exportar]
+        funcion: [archivos, exportar, usuarios]
     defaults:
       run:
         working-directory: supabase/functions/${{ matrix.funcion }}

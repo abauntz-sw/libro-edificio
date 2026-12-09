@@ -61,6 +61,17 @@ Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada p
 - **Borrar:** solo una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. Si tiene algo, se marca «Fuera de servicio» o «No aplica». Lo comprueba también la base de datos.
 - **Su QR:** la ficha muestra el enlace que abre el parte con esa instalación elegida. Una instalación nueva lo tiene desde que se crea.
 
+## Usuarios
+
+Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración.
+
+- **Invitar:** nombre, correo y perfil. Le llega un correo con un enlace y un código para entrar. Una guarda o una empresa necesita su ficha de contacto: se elige, o se crea al invitar.
+- **Editar:** el nombre, el perfil, el contacto y el último día de acceso. El correo no se cambia: es el de su cuenta.
+- **Reenviar invitación:** solo a quien no ha entrado nunca.
+- **Dar de baja y reactivar:** quien está de baja no ve nada, aunque tenga la sesión abierta. Sus partes y documentos se conservan. La base de datos no deja el edificio sin administración.
+
+Invitar usa la función `usuarios`. Cada vez que alguien abre la aplicación se apunta su último acceso, con `anotar_acceso`.
+
 ## Sin cobertura
 
 En el refugio a menudo no hay red. Ningún parte se pierde por eso:
@@ -74,7 +85,7 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
 
-En un móvil compartido, cada persona solo envía los suyos. Al salir con partes pendientes, la aplicación avisa: se quedan en el móvil y se envían cuando esa persona vuelva a entrar.
+En un móvil compartido, cada persona solo envía los suyos. Al cerrar la sesión con partes pendientes, la aplicación avisa: se quedan en el móvil y se envían cuando esa persona vuelva a entrar.
 
 Un envío que tarda más de 20 segundos se da por no llegado. Si en realidad llegó, el siguiente intento no lo duplica.
 

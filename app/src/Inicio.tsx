@@ -11,9 +11,10 @@ import { Papelera } from './Papelera.tsx'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
+import { Usuarios } from './Usuarios.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones' | 'usuarios'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones', 'usuarios']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -104,7 +105,12 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     // Si la persona sale antes de que llegue la respuesta, la respuesta se descarta.
     let vigente = true
     conRecuerdo(CLAVE.acceso(authId), () => leerAcceso(supabase, authId)).then(
-      ({ datos: acceso, deMemoria }) => vigente && setCarga(acceso ? { paso: 'listo', acceso, deMemoria } : { paso: 'sin-acceso' }),
+      ({ datos: acceso, deMemoria }) => {
+        if (!vigente) return
+        setCarga(acceso ? { paso: 'listo', acceso, deMemoria } : { paso: 'sin-acceso' })
+        // Para que la administración vea quién no ha entrado nunca. Si falla, no importa: se apuntará la próxima vez.
+        if (acceso && !deMemoria) supabase.rpc('anotar_acceso').then(() => {}, () => {})
+      },
       (error: Error) => vigente && setCarga({
         paso: 'error',
         mensaje: navigator.onLine ? error.message : 'No hay conexión. Cuando vuelva, pulsa Reintentar.',
@@ -120,12 +126,34 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
   const acceso = carga.paso === 'listo' ? carga.acceso : null
 
+  // La consulta no registra partes: si escanea un QR, ve el inicio.
+  const enInicio = pantalla === 'inicio' || (pantalla === 'parte' && acceso?.perfil === 'consulta')
+
+  /**
+   * «Salir» de la cabecera: vuelve a la pantalla anterior, como «atrás». Antes cerraba la sesión y se
+   * pulsaba sin querer. Si la pantalla tiene algo a medias, «atrás» pregunta antes de salir.
+   */
   function salir() {
-    // Los partes sin enviar no se borran al salir: se enviarán cuando esta persona vuelva a entrar aquí.
+    window.history.back()
+  }
+
+  /** Cerrar la sesión en este aparato. Está al final de Inicio, para no pulsarlo sin querer. */
+  function cerrarSesion() {
+    // Los partes sin enviar no se borran: se enviarán cuando esta persona vuelva a entrar aquí.
     const quedan = recuento.pendientes + recuento.rechazados.length
-    if (quedan > 0 && !confirm(`Tienes ${quedan === 1 ? 'un parte' : `${quedan} partes`} sin enviar en este móvil. Se enviarán cuando vuelvas a entrar. ¿Salir igualmente?`)) return
+    const partes = quedan > 0
+      ? `Tienes ${quedan === 1 ? 'un parte' : `${quedan} partes`} sin enviar en este móvil. Se enviarán cuando vuelvas a entrar. `
+      : ''
+    if (!confirm(`${partes}Para volver a entrar te pediremos un código nuevo por correo. ¿Cerrar la sesión?`)) return
+    // scope 'local': cierra la sesión solo en este aparato.
     supabase.auth.signOut({ scope: 'local' })
   }
+
+  const botonCerrarSesion = (
+    <div className="pie-sesion">
+      <button className="enlace" onClick={cerrarSesion}>Cerrar sesión</button>
+    </div>
+  )
 
   return (
     <>
@@ -137,8 +165,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           </div>
           <div className="fila peq suave">
             {acceso && <span>{acceso.persona} · {NOMBRE_PERFIL[acceso.perfil]}</span>}
-            {/* scope 'local': cierra la sesión solo en este aparato. */}
-            <button className="btn" onClick={salir}>Salir</button>
+            {carga.paso === 'listo' && !enInicio && <button className="btn" onClick={salir}>Salir</button>}
           </div>
         </div>
       </header>
@@ -151,8 +178,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
         )}
         {carga.paso === 'listo' && <Pendientes cola={cola} authId={authId} recuento={recuento} />}
 
-        {/* La consulta no registra partes: si escanea un QR, ve el inicio. */}
-        {carga.paso === 'listo' && (pantalla === 'inicio' || (pantalla === 'parte' && carga.acceso.perfil === 'consulta')) && (
+        {carga.paso === 'listo' && enInicio && (
           <>
             <h1>Inicio</h1>
             <p>Has entrado en el Libro de <b>{carga.acceso.edificio}</b>.</p>
@@ -171,7 +197,9 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {/* La papelera solo la ve la administración. */}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('instalaciones')}>Instalaciones</button>}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('usuarios')}>Usuarios</button>}
             </div>
+            {botonCerrarSesion}
           </>
         )}
 
@@ -185,6 +213,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
         {carga.paso === 'listo' && pantalla === 'instalaciones' && carga.acceso.perfil === 'admin' && (
           <Instalaciones supabase={supabase} volver={volver} />
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'usuarios' && carga.acceso.perfil === 'admin' && (
+          <Usuarios supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (
@@ -205,6 +237,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           <>
             <h1>No tienes acceso</h1>
             <p>Tu cuenta no está dada de alta en ningún edificio, o está desactivada. Habla con la persona que administra el Libro.</p>
+            {botonCerrarSesion}
           </>
         )}
 
@@ -213,6 +246,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
             <h1>No se pudo cargar</h1>
             <p className="error" role="alert">{carga.mensaje}</p>
             <div><button className="btn prim" onClick={reintentar}>Reintentar</button></div>
+            {botonCerrarSesion}
           </>
         )}
       </main>

@@ -51,6 +51,16 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
+## Instalaciones
+
+Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada por tipo, con su estado, su empresa responsable y cuántos documentos y partes tiene.
+
+- **Añadir y editar:** nombre, tipo, estado, empresa responsable, dónde está, marca, modelo, número de serie, año y notas. Si la empresa no está, se crea desde el mismo formulario.
+- **La empresa responsable** ve esa instalación, sus documentos y sus partes, y puede registrar partes en ella.
+- **Estado:** las que «no aplican» no salen en el formulario de parte. Las demás, sí.
+- **Borrar:** solo una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. Si tiene algo, se marca «Fuera de servicio» o «No aplica». Lo comprueba también la base de datos.
+- **Su QR:** la ficha muestra el enlace que abre el parte con esa instalación elegida. Una instalación nueva lo tiene desde que se crea.
+
 ## Usuarios
 
 Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración.

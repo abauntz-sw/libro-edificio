@@ -389,6 +389,36 @@ await como('admin', async () => {
   for (const e of esperados) ok(av.includes(e), `aviso ${e}`)
   ok(av.length === esperados.length, `no hay más avisos que esos (${av.length})`)
 })
+// Cada aviso trae su instalación (#111).
+await como('admin', async () => {
+  const de = async titulo => (await filas('select instalacion_id, instalacion from public.avisos where titulo = $1', [titulo]))[0]
+  const revision = await de('Mantenimiento de generadores y equipos')
+  ok(revision.instalacion_id === calefaccion && revision.instalacion === 'Calefacción y agua caliente',
+    'un aviso de revisión trae su instalación')
+  const contrato = await de('Contrato de calefacción')
+  ok(contrato.instalacion_id === null && contrato.instalacion === 'Calefacción y agua caliente',
+    'un aviso de documento trae el nombre de su instalación, sin identificador')
+  ok((await de('Póliza de seguro')).instalacion === null, 'un documento de todo el edificio no trae instalación')
+})
+{
+  // Un documento de dos instalaciones. Va en una sola transacción, que se deshace al final:
+  // lo archiva la administración y lo mira la empresa de una de las dos.
+  const dosInstalaciones = '99999999-9999-4999-8999-999999999999'
+  const ser = c => db.exec(`set local request.jwt.claims = '${JSON.stringify({ sub: cuentas[c], role: 'authenticated' })}'; set local role authenticated`)
+  const nombres = async () => (await filas('select instalacion from public.avisos where referencia_id = $1', [dosInstalaciones]))[0]?.instalacion
+  await db.exec('begin')
+  try {
+    await ser('admin')
+    await archivar(dosInstalaciones, [calefaccion, extintores])
+    await db.query('update public.documentos set caduca = current_date + 10 where id = $1', [dosInstalaciones])
+    ok(await nombres() === 'Calefacción y agua caliente, Protección contra incendios',
+      'un aviso de un documento de dos instalaciones trae los dos nombres')
+    await ser('calor')
+    ok(await nombres() === 'Calefacción y agua caliente', 'la empresa solo ve el nombre de su instalación en el aviso')
+  } finally {
+    await db.exec('rollback')
+  }
+}
 
 console.log('\nHuecos')
 const huecos = async () => (await filas('select instalacion, falta from public.huecos order by 1, 2'))

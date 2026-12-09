@@ -9,6 +9,7 @@ import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Papelera } from './Papelera.tsx'
 import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
+import { Resumen } from './Resumen.tsx'
 import { Subir } from './Subir.tsx'
 import { Usuarios } from './Usuarios.tsx'
 
@@ -28,13 +29,18 @@ type Carga =
   | { paso: 'sin-acceso' }
   | { paso: 'error'; mensaje: string }
 
-/** Lo que se ve tras iniciar sesión: el nombre del edificio, el informe de huecos, la subida de documentos y los partes. */
+/**
+ * Lo que se ve tras iniciar sesión: en Inicio, lo que necesita atención (ver Resumen.tsx) y los botones
+ * para ir a cada pantalla: el Archivo, el informe de huecos, la subida de documentos y los partes.
+ */
 export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId: string }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   // Un QR de instalación abre directamente el formulario de parte con esa instalación (tarea 2.2).
   const [delQR, setDelQR] = useState(() => instalacionDelEnlace(window.location.search))
   const [pantalla, setPantalla] = useState<Pantalla>(delQR ? 'parte' : 'inicio')
+  // Un aviso de un documento abre el Archivo con su ficha.
+  const [documentoInicial, setDocumentoInicial] = useState('')
   // Cada pantalla se apunta en el historial, para que «atrás» vuelva a la anterior y no cierre la app (#93).
   // Si la pantalla tiene algo que se perdería al salir, deja aquí la pregunta que hay que confirmar.
   const confirmarSalida = useRef<string | null>(null)
@@ -81,6 +87,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       }
       confirmarSalida.current = null
       setDelQR('')
+      setDocumentoInicial('')
       setPantalla(pantallaDe(e.state))
     }
     window.addEventListener('popstate', alVolver)
@@ -90,6 +97,17 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   function ir(p: Pantalla) {
     window.history.pushState({ pantalla: p }, '')
     setPantalla(p)
+  }
+
+  /** El formulario de parte con esa instalación elegida, como al escanear su QR. Sin instalación, vacío. */
+  function registrarEn(instalacion: string) {
+    setDelQR(instalacion)
+    ir('parte')
+  }
+
+  function abrirDocumento(id: string) {
+    setDocumentoInicial(id)
+    ir('archivo')
   }
 
   /** El botón «← Inicio»: es lo mismo que «atrás», pero sin preguntar, como hasta ahora. */
@@ -180,12 +198,13 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
         {carga.paso === 'listo' && enInicio && (
           <>
             <h1>Inicio</h1>
-            <p>Has entrado en el Libro de <b>{carga.acceso.edificio}</b>.</p>
-            <p className="suave">La aplicación está en construcción. Pronto verás aquí las revisiones y los avisos.</p>
+            {/* La guarda y las empresas, sobre todo, registran partes: para ellas va arriba y grande. */}
+            {(carga.acceso.perfil === 'guarda' || carga.acceso.perfil === 'empresa') && (
+              <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>
+            )}
             <div className="fila">
-              {/* La consulta solo mira: no registra partes. */}
-              {carga.acceso.perfil !== 'consulta' && (
-                <button className="btn prim" onClick={() => ir('parte')}>Registrar parte</button>
+              {carga.acceso.perfil === 'admin' && (
+                <button className="btn prim" onClick={() => registrarEn('')}>Registrar parte</button>
               )}
               <button className="btn" onClick={() => ir('archivo')}>
                 {carga.acceso.perfil === 'empresa' ? 'Tus documentos' : 'Archivo'}
@@ -197,12 +216,15 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('usuarios')}>Usuarios</button>}
             </div>
+            <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
+              actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
+              verHuecos={() => ir('huecos')} />
             {botonCerrarSesion}
           </>
         )}
 
         {carga.paso === 'listo' && pantalla === 'archivo' && (
-          <Archivo supabase={supabase} acceso={carga.acceso} volver={volver} />
+          <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'papelera' && (

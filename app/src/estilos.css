@@ -154,3 +154,8 @@ button.item:hover { background: var(--sup2); }
 .ficha dd { margin: 0; overflow-wrap: anywhere; }
 .btn.peligro { color: var(--crit); border-color: var(--crit); }
 .vacio { padding: 24px 14px; color: var(--suave); text-align: center; }
+
+/* Inicio (#111): avisos, próximas revisiones, últimos partes y lo que falta, una sección debajo de otra. */
+.seccion { margin-top: 12px; }
+/* Las marcas de una fila, una encima de otra: el tipo de parte y, si es suyo, «Tuyo». */
+.chips { display: grid; gap: 4px; justify-items: end; }

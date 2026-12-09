@@ -28,24 +28,72 @@ export type ModoFotos =
   /** La rechaza como la función cuando el parte se recibió hace más de 7 días. */
   | 'fuera-de-plazo'
 
-/** Con qué perfil entra el test. La guarda no puede adjuntar certificados; la administración, sí. */
-export type PerfilFalso = 'guarda' | 'admin'
+/**
+ * Con qué perfil entra el test. La guarda no puede adjuntar certificados; la administración, sí.
+ * La consulta solo mira, y la empresa es Calor Ficticio SL.
+ */
+export type PerfilFalso = 'guarda' | 'admin' | 'consulta' | 'empresa'
 
-const USUARIOS: Record<PerfilFalso, unknown> = {
+const USUARIOS: Record<PerfilFalso, { id: string; nombre: string; perfil: PerfilFalso; edificio_id: string; contacto_id: string | null }> = {
   guarda: { id: 'u-guarda', nombre: 'Guarda de Ejemplo', perfil: 'guarda', edificio_id: 'e1', contacto_id: 'c-guarda' },
   admin: { id: 'u-admin', nombre: 'Administración de Ejemplo', perfil: 'admin', edificio_id: 'e1', contacto_id: null },
+  consulta: { id: 'u-consulta', nombre: 'Vocal de Ejemplo', perfil: 'consulta', edificio_id: 'e1', contacto_id: null },
+  empresa: { id: 'u-calor', nombre: 'Calor Ficticio SL', perfil: 'empresa', edificio_id: 'e1', contacto_id: 'c-calor' },
 }
 
+/** Una fecha a tantos días de hoy, como 2026-11-23. */
+const aDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10)
+
 const TABLAS: Record<string, unknown[]> = {
-  contactos: [{ id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' }],
+  contactos: [
+    { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
+    { id: 'c-calor', nombre: 'Calor Ficticio SL', rol: 'mantenedora' },
+    { id: 'c-extintores', nombre: 'Extintores Ficticios SL', rol: 'mantenedora' },
+  ],
   edificios: [{ nombre: 'Albergue de Ejemplo (ficticio)' }],
   instalaciones: [{ id: 'i-incendios', nombre: 'Protección contra incendios' }, { id: 'i-calor', nombre: 'Calefacción y agua caliente' }],
   tipos_documento: [{ id: 'certificado', nombre: 'Certificado' }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' }, { id: 'licencia', nombre: 'Licencia' }],
+  // Una vence en 6 días: sale en los avisos de Inicio. La otra, en 4 meses: solo entre las próximas.
   revisiones: [{
     id: 'r-extintores', instalacion_id: 'i-incendios', descripcion: 'Revisión de extintores y equipos por el titular',
-    periodicidad_meses: 3, responsable_id: 'c-guarda', proxima: '2026-12-15',
+    periodicidad_meses: 3, responsable_id: 'c-guarda', proxima: aDias(6),
+  }, {
+    id: 'r-anual', instalacion_id: 'i-incendios', descripcion: 'Revisión anual por empresa mantenedora',
+    periodicidad_meses: 12, responsable_id: 'c-extintores', proxima: aDias(120),
   }],
+  // Lo que pide la plantilla y falta: 3 documentos en 2 instalaciones.
+  huecos: [
+    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', falta: 'Contrato de mantenimiento' },
+    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', falta: 'Certificado de instalación' },
+    { instalacion_id: 'i-incendios', instalacion: 'Protección contra incendios', falta: 'Plano de evacuación' },
+  ],
 }
+
+/**
+ * La vista `avisos`, como la daría la base de datos con los documentos y revisiones de ejemplo: el contrato
+ * caducado, la revisión que vence en 6 días y el certificado que caduca en 40, que Inicio no enseña.
+ */
+const avisosDeEjemplo = () => [
+  { clase: 'documento', referencia_id: 'd-calor', titulo: 'Contrato de calefacción', fecha: aDias(-30), estado: 'vencido', instalacion_id: null, instalacion: 'Calefacción y agua caliente' },
+  { clase: 'revision', referencia_id: 'r-extintores', titulo: 'Revisión de extintores y equipos por el titular', fecha: aDias(6), estado: 'pronto', instalacion_id: 'i-incendios', instalacion: 'Protección contra incendios' },
+  { clase: 'documento', referencia_id: 'd-extintores', titulo: 'Revisión anual de extintores', fecha: aDias(40), estado: 'pronto', instalacion_id: null, instalacion: 'Protección contra incendios' },
+]
+
+/**
+ * Seis partes ya recibidos, de más nuevo a más viejo. Inicio enseña los cinco primeros.
+ * El primero es de Calor Ficticio SL, pero lo escribió otro técnico, no la cuenta con la que entra el test.
+ */
+const partesDeEjemplo = () => [
+  ['p-purga', 'i-calor', -3, 'correctivo', 'tecnico', 'u-tecnico-calor', 'c-calor', 'Técnico de Ejemplo', 'Purga del circuito y ajuste de presión.'],
+  ['p-extintores', 'i-incendios', -10, 'comprobacion', 'guarda', 'u-guarda', null, null, 'Revisión visual de extintores y accesos.'],
+  ['p-arranque', 'i-calor', -20, 'comprobacion', 'guarda', 'u-guarda', null, null, 'Prueba de arranque antes de temporada fría.'],
+  ['p-anual', 'i-incendios', -30, 'preventivo', 'tecnico', null, 'c-extintores', null, 'Revisión anual de extintores.'],
+  ['p-admin', 'i-calor', -40, 'inspeccion', 'administrador', 'u-admin', null, null, 'Inspección del cuarto de calderas.'],
+  ['p-luces', 'i-incendios', -60, 'comprobacion', 'guarda', 'u-guarda', null, null, 'Comprobación de luces de emergencia.'],
+].map(([id, instalacion_id, dias, tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion]) => ({
+  id, instalacion_id, fecha: aDias(dias as number), tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion,
+  recibido_en: `${aDias(dias as number)}T10:00:00Z`,
+}))
 
 /** Un documento del Archivo, como lo devuelve la base de datos con sus instalaciones. */
 export interface DocumentoFalso {
@@ -53,9 +101,6 @@ export interface DocumentoFalso {
   nombre_original: string; eliminado_en: string | null; eliminado_por: string | null
   documento_instalaciones: { instalacion_id: string }[]
 }
-
-/** Una fecha a tantos días de hoy, como 2026-11-23. */
-const aDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10)
 
 /** Unos documentos ficticios: uno caducado, uno que caduca pronto, uno vigente y uno de todo el edificio. */
 const documentosDeEjemplo = (): DocumentoFalso[] => [
@@ -96,6 +141,8 @@ export class SupabaseFalso {
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
   instalaciones = [...TABLAS.instalaciones]
+  /** Lo que devuelve la vista `avisos`. Un test puede vaciarla. */
+  avisos: Record<string, unknown>[] = avisosDeEjemplo()
   /** La lista de Configuración › Usuarios. */
   usuarios: Record<string, unknown>[] = [{
     id: 'u-admin', nombre: 'Administración de Ejemplo', email: 'admin@example.com', perfil: 'admin', contacto_id: null,
@@ -150,7 +197,9 @@ export class SupabaseFalso {
     // Por auth_id, la aplicación pide la ficha de quien ha entrado. Sin él, la lista de usuarios.
     const filas = tabla === 'usuarios' ? (url.searchParams.has('auth_id') ? [USUARIOS[this.perfil]] : this.usuarios)
       : tabla === 'instalaciones' ? this.instalaciones
+      : tabla === 'avisos' ? this.avisos
       : tabla && TABLAS[tabla]
+    if (tabla === 'partes' && peticion.method() === 'GET') return this.contestarPartes(ruta, url)
     if (filas && peticion.method() === 'GET') {
       // Con .maybeSingle() la librería pide un solo objeto.
       const unoSolo = (peticion.headers().accept ?? '').includes('vnd.pgrst.object')
@@ -236,6 +285,21 @@ export class SupabaseFalso {
 
     this.desconocidas.push(`${peticion.method()} ${url.pathname}`)
     return ruta.fulfill({ status: 404, headers: CORS, json: { message: 'No existe en el Supabase de mentira' } })
+  }
+
+  /**
+   * Leer `partes`: los de ejemplo y los que han llegado en el test. A estos les pone lo que pondría la base
+   * de datos: quién lo ha escrito, su empresa y cuándo llegó. Ordena y corta como PostgREST.
+   */
+  private async contestarPartes(ruta: Route, url: URL) {
+    const yo = USUARIOS[this.perfil]
+    const rol = { admin: 'administrador', guarda: 'guarda', empresa: 'tecnico', consulta: 'administrador' }[this.perfil]
+    const llegados = [...this.partes.values()].map(fila => ({
+      tecnico: null, ...fila, autor_rol: rol, autor_id: yo.id, empresa_id: this.perfil === 'empresa' ? yo.contacto_id : null,
+      recibido_en: new Date().toISOString(),
+    }))
+    const filas = ordenar([...partesDeEjemplo(), ...llegados] as Record<string, unknown>[], url.searchParams.get('order') ?? '')
+    return ruta.fulfill({ status: 200, headers: CORS, json: filas.slice(0, Number(url.searchParams.get('limit') ?? Infinity)) })
   }
 
   /**

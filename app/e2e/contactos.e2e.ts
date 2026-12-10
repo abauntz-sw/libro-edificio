@@ -59,6 +59,9 @@ test('una empresa en uso no se borra, y si mantiene instalaciones su papel no ca
   await expect(page.getByText('En uso: 1 instalación. Mientras se use, no se puede borrar.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
   await expect(page.locator('select[name=rol]')).toBeDisabled()
+  // Y se ve bloqueado: no tiene el mismo fondo que los demás campos.
+  const fondo = (campo: string) => page.locator(campo).evaluate(e => getComputedStyle(e).backgroundColor)
+  expect(await fondo('select[name=rol]')).not.toBe(await fondo('select[name=tipo]'))
   await expect(page.getByText(/Su papel no se puede cambiar porque mantiene instalaciones/)).toBeVisible()
 
   // La guarda se encarga de una revisión: no se borra, pero su papel sí se puede cambiar.

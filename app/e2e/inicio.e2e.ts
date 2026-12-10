@@ -119,6 +119,22 @@ test('sin conexión se ve lo de la última vez, con el aviso', async ({ page, co
   await expect(filas(page, 'Últimos partes')).toHaveCount(5)
 })
 
+test('con red, si la lectura falla, se ve lo de la última vez sin decir «Sin conexión»', async ({ page, context }) => {
+  await entrarComo(page, context, 'guarda')
+  await expect(filas(page, 'Avisos')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+
+  // Como si la web llegara antes que la migración: la vista `avisos` aún no tiene las columnas que pide Inicio.
+  await page.route('**/rest/v1/avisos*', ruta => ruta.request().method() === 'OPTIONS' ? ruta.fallback() : ruta.fulfill({
+    status: 400, headers: { 'access-control-allow-origin': '*' },
+    json: { code: '42703', message: 'column avisos.instalacion_id does not exist', details: null, hint: null },
+  }))
+  await page.getByRole('button', { name: '← Inicio' }).click()
+  await expect(page.getByText('No se ha podido leer lo de ahora. Ves los avisos de la última vez.')).toBeVisible()
+  await expect(page.getByText(/Sin conexión/)).toHaveCount(0)
+  await expect(filas(page, 'Avisos').first()).toContainText('Contrato de calefacción')
+})
+
 test('si no hay nada vencido ni que venza pronto, lo dice', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   supabase.avisos = []

@@ -17,7 +17,7 @@ Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte
 
 No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
 
-Sin red se ve lo de la última vez, con el aviso «Sin conexión». Qué está vencido se calcula con la fecha de hoy, así que lo guardado ayer se lee bien hoy.
+Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red pero la lectura falla, también, con el aviso «No se ha podido leer lo de ahora». Qué está vencido se calcula con la fecha de hoy, así que lo guardado ayer se lee bien hoy.
 
 ## Subir documentos
 

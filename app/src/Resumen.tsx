@@ -10,8 +10,11 @@ import { UltimosPartes } from './UltimosPartes.tsx'
 
 type Carga =
   | { paso: 'cargando' }
-  /** `deMemoria`: sin conexión, con lo de la última vez. */
-  | { paso: 'listo'; datos: Datos; deMemoria: boolean }
+  /**
+   * `deMemoria`: con lo de la última vez, porque no se ha podido leer lo de ahora.
+   * `sinRed`: el móvil sabía que no tenía red. Si no, la lectura ha fallado por otra cosa (#115).
+   */
+  | { paso: 'listo'; datos: Datos; deMemoria: boolean; sinRed: boolean }
   | { paso: 'error'; mensaje: string }
 
 /** Una fila de una lista. Si se puede tocar, es un botón; si no, solo se lee. */
@@ -46,7 +49,7 @@ export function Resumen({ supabase, authId, acceso, accesoDeMemoria, actualizar,
     // Al volver a leer se sigue viendo lo anterior hasta que llega lo nuevo: así la pantalla no salta.
     let vigente = true
     conRecuerdo(CLAVE.resumen(authId), () => leerResumen(supabase, acceso, dia)).then(
-      ({ datos, deMemoria }) => vigente && setCarga({ paso: 'listo', datos, deMemoria }),
+      ({ datos, deMemoria }) => vigente && setCarga({ paso: 'listo', datos, deMemoria, sinRed: globalThis.navigator?.onLine === false }),
       (error: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(error) }),
     )
     return () => { vigente = false }
@@ -77,7 +80,10 @@ export function Resumen({ supabase, authId, acceso, accesoDeMemoria, actualizar,
   return (
     <>
       {carga.deMemoria && !accesoDeMemoria && (
-        <p className="sin-red" role="status">Sin conexión. Ves los avisos de la última vez que hubo red.</p>
+        <p className="sin-red" role="status">
+          {carga.sinRed ? 'Sin conexión. Ves los avisos de la última vez que hubo red.'
+            : 'No se ha podido leer lo de ahora. Ves los avisos de la última vez.'}
+        </p>
       )}
       {acceso.perfil === 'empresa' && (
         <p>Tus instalaciones: <b>{datos.instalaciones.join(', ') || 'ninguna'}</b>.</p>

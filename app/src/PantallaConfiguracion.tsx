@@ -2,13 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useState } from 'react'
 import { Contactos } from './Contactos.tsx'
 import { Instalaciones } from './Instalaciones.tsx'
+import { TiposDocumento } from './TiposDocumento.tsx'
 import { Usuarios } from './Usuarios.tsx'
 
-type Pestana = 'instalaciones' | 'contactos' | 'usuarios'
+type Pestana = 'instalaciones' | 'contactos' | 'tipos' | 'usuarios'
 
 /** Las pestañas, en el orden del prototipo. */
 const PESTANAS: [Pestana, string][] = [
-  ['instalaciones', 'Instalaciones'], ['contactos', 'Empresas y personas'], ['usuarios', 'Usuarios'],
+  ['instalaciones', 'Instalaciones'], ['contactos', 'Empresas y personas'], ['tipos', 'Tipos de documento'], ['usuarios', 'Usuarios'],
 ]
 
 /**
@@ -31,6 +32,7 @@ export function PantallaConfiguracion({ supabase, volver }: { supabase: Supabase
       </div>
       {pestana === 'instalaciones' && <Instalaciones supabase={supabase} />}
       {pestana === 'contactos' && <Contactos supabase={supabase} />}
+      {pestana === 'tipos' && <TiposDocumento supabase={supabase} />}
       {pestana === 'usuarios' && <Usuarios supabase={supabase} />}
     </>
   )

@@ -61,6 +61,14 @@ Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada p
 - **Borrar:** solo una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. Si tiene algo, se marca «Fuera de servicio» o «No aplica». Lo comprueba también la base de datos.
 - **Su QR:** la ficha muestra el enlace que abre el parte con esa instalación elegida. Una instalación nueva lo tiene desde que se crea.
 
+## Empresas y personas
+
+Quién trabaja en el edificio: empresas mantenedoras, guardas, técnicos y otros. Solo lo ve la administración. La lista va por orden alfabético, con el papel de cada uno, su teléfono y las instalaciones que mantiene.
+
+- **Añadir y editar:** nombre, si es una empresa o una persona, su papel en el edificio, teléfono y correo.
+- **El papel no se cambia** si mantiene instalaciones o tiene una cuenta para entrar. Instalaciones solo ofrece las empresas mantenedoras, y la cuenta de una guarda o de una empresa va con un contacto de ese papel.
+- **Borrar:** solo un contacto que no se usa en ningún sitio. Si mantiene una instalación, se encarga de una revisión, tiene partes o una cuenta para entrar, la ficha dice dónde se usa. Lo comprueba también la base de datos.
+
 ## Usuarios
 
 Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración.

@@ -53,13 +53,19 @@ Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se re
 
 ## Instalaciones
 
-Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada por tipo, con su estado, su empresa responsable y cuántos documentos y partes tiene.
+Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada por tipo, con su estado, su empresa responsable y cuántos documentos, partes y revisiones tiene.
 
 - **Añadir y editar:** nombre, tipo, estado, empresa responsable, dónde está, marca, modelo, número de serie, año y notas. Si la empresa no está, se crea desde el mismo formulario.
 - **La empresa responsable** ve esa instalación, sus documentos y sus partes, y puede registrar partes en ella.
 - **Estado:** las que «no aplican» no salen en el formulario de parte. Las demás, sí.
 - **Borrar:** solo una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. Si tiene algo, se marca «Fuera de servicio» o «No aplica». Lo comprueba también la base de datos.
 - **Su QR:** la ficha muestra el enlace que abre el parte con esa instalación elegida. Una instalación nueva lo tiene desde que se crea.
+- **Revisiones previstas:** en la ficha de cada instalación, una vez creada. Son las que avisan en Inicio cuando se acerca su fecha.
+  - Cada una dice qué se revisa, cada cuántos meses, quién se encarga, la última vez, la próxima, y de qué norma o documento sale.
+  - Si la próxima se deja vacía, se calcula con la última vez y los meses. Sin próxima fecha no se guarda, porque no avisaría nunca.
+  - «Confirmada por un técnico competente» pide antes la fuente. Mientras no se marca, sale «Sin confirmar».
+  - Al registrar el parte de una revisión, la base de datos mueve sola su próxima fecha.
+  - Al borrar una revisión, sus partes se quedan, pero sin el enlace a ella.
 
 ## Usuarios
 

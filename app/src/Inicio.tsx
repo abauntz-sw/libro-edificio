@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
 import { Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
+import { Contactos } from './Contactos.tsx'
 import { Huecos } from './Huecos.tsx'
 import { Instalaciones } from './Instalaciones.tsx'
 import { Parte } from './Parte.tsx'
@@ -13,8 +14,8 @@ import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Subir } from './Subir.tsx'
 import { Usuarios } from './Usuarios.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones' | 'usuarios'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones', 'usuarios']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones' | 'contactos' | 'usuarios'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones', 'contactos', 'usuarios']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -197,6 +198,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {/* La papelera solo la ve la administración. */}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('instalaciones')}>Instalaciones</button>}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('contactos')}>Empresas y personas</button>}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('usuarios')}>Usuarios</button>}
             </div>
             {botonCerrarSesion}
@@ -213,6 +215,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
         {carga.paso === 'listo' && pantalla === 'instalaciones' && carga.acceso.perfil === 'admin' && (
           <Instalaciones supabase={supabase} volver={volver} />
+        )}
+
+        {carga.paso === 'listo' && pantalla === 'contactos' && carga.acceso.perfil === 'admin' && (
+          <Contactos supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'usuarios' && carga.acceso.perfil === 'admin' && (

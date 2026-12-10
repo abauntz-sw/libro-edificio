@@ -77,7 +77,7 @@ test('si la base de datos no deja borrarla, lo dice y no se pierde nada', async 
 
   // Mientras tanto, alguien la ha puesto como responsable de una revisión.
   await page.getByRole('button', { name: 'Editar Pinturas Ficticias SL' }).click()
-  supabase.revisionesPrevistas.push({ instalacion_id: 'i-calor', responsable_id: 'c-nueva' } as never)
+  supabase.revisionesPrevistas.push({ instalacion_id: 'i-calor', responsable_id: 'c-nueva' })
   page.on('dialog', d => void d.accept())
   await page.getByRole('button', { name: 'Borrar' }).click()
   await expect(page.getByRole('alert')).toHaveText('Está en uso, así que no se puede borrar. Vuelve a la lista para ver dónde.')

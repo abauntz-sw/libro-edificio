@@ -28,7 +28,13 @@ function Marca({ c }: { c: Caducidad }) {
  * El Archivo: los documentos del Libro que ve esta persona, con buscador, organizados por instalación,
  * tipo o año. Al abrir uno se ve su ficha y se puede descargar. La administración, además, lo manda a la papelera.
  */
-export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient; acceso: Acceso; volver: () => void }) {
+export function Archivo({ supabase, acceso, inicial = '', volver }: {
+  supabase: SupabaseClient
+  acceso: Acceso
+  /** Un documento que se abre al llegar, por ejemplo desde un aviso de Inicio. */
+  inicial?: string
+  volver: () => void
+}) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   const [texto, setTexto] = useState('')
@@ -36,7 +42,7 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
   const [grupo, setGrupo] = useState<string | null>(null)
   const [soloAtencion, setSoloAtencion] = useState(false)
   const [mostrar, setMostrar] = useState(DE_UNA_VEZ)
-  const [abierto, setAbierto] = useState<string | null>(null)
+  const [abierto, setAbierto] = useState<string | null>(inicial || null)
   const [aviso, setAviso] = useState('')
   const ficha = useRef<HTMLElement>(null)
   const esEmpresa = acceso.perfil === 'empresa'
@@ -61,6 +67,14 @@ export function Archivo({ supabase, acceso, volver }: { supabase: SupabaseClient
       .filter(d => !soloAtencion || pideAtencion(d, dia))
   }, [listo, texto, agrupar, grupo, soloAtencion, dia])
   const documento = listo?.documentos.find(d => d.id === abierto)
+
+  // Si se llega con un documento elegido, se lleva la pantalla a su ficha en cuanto llega su tanda. Una sola vez.
+  const llevado = useRef(!inicial)
+  useEffect(() => {
+    if (llevado.current || !documento) return
+    llevado.current = true
+    ficha.current?.scrollIntoView()
+  }, [documento])
 
   /** Cualquier cambio de búsqueda o de grupo vuelve a los primeros de la lista. */
   const desdeArriba = <T,>(poner: (valor: T) => void) => (valor: T) => { poner(valor); setMostrar(DE_UNA_VEZ) }

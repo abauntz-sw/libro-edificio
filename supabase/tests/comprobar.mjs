@@ -354,6 +354,35 @@ await como('admin', async () => {
   ok(await falla(() => db.query('delete from public.instalaciones where id = $1', [id])), 'una instalación con documentos no se borra')
 })
 
+console.log('\nRevisiones desde la aplicación')
+// Como la aplicación: sin `returning`, y con la próxima fecha ya calculada.
+const nuevaRevision = (instalacion, descripcion, proxima) => db.query(
+  `insert into public.revisiones (edificio_id, instalacion_id, descripcion, periodicidad_meses, proxima)
+    values ($1, $2, $3, 12, $4)`, [edificio, instalacion, descripcion, proxima])
+// Cada cuenta prueba con una revisión que sí ve: la empresa, con la de su propia instalación.
+for (const [quien, instalacion, revision] of [['consulta', extintores, revGuarda], ['guarda', extintores, revGuarda], ['calor', calefaccion, revCaldera]]) {
+  await como(quien, async () => {
+    ok(await falla(() => nuevaRevision(instalacion, 'Prueba', hoy)), `${quien} no da de alta revisiones`)
+    ok((await filas(`update public.revisiones set descripcion = 'x' where id = $1 returning id`, [revision])).length === 0,
+      `${quien} no cambia revisiones`)
+    ok((await filas('delete from public.revisiones where id = $1 returning id', [revision])).length === 0, `${quien} no borra revisiones`)
+  })
+}
+await como('admin', async () => {
+  await nuevaRevision(calefaccion, 'Revisión de prueba', await dia('10 days'))
+  const nueva = await id('revisiones', 'descripcion', 'Revisión de prueba')
+  ok(await cuenta('select 1 from public.avisos where referencia_id = $1', [nueva]) === 1,
+    'una revisión nueva que vence en 10 días sale en los avisos de Inicio')
+  ok((await filas(`update public.revisiones set fuente = 'Norma ficticia', verificado = true where id = $1 returning id`, [nueva])).length === 1,
+    'la administración cambia una revisión')
+  const partes = await cuenta('select 1 from public.partes')
+  const suyos = (await filas('select id from public.partes where revision_id = $1', [revGuarda])).map(p => p.id)
+  ok((await filas('delete from public.revisiones where id = $1 returning id', [revGuarda])).length === 1, 'la administración borra una revisión')
+  ok(suyos.length > 0 && await cuenta('select 1 from public.partes') === partes
+    && await cuenta('select 1 from public.partes where id = any($1) and revision_id is null', [suyos]) === suyos.length,
+    'al borrar una revisión, sus partes se quedan, sin el enlace a ella')
+})
+
 console.log('\nEmpresas y personas desde la aplicación')
 // Como la aplicación: sin `returning`.
 const nuevoContacto = nombre => db.query(`insert into public.contactos (edificio_id, tipo, nombre, rol) values ($1, 'empresa', $2, 'mantenedora')`,
@@ -444,6 +473,36 @@ await como('admin', async () => {
   for (const e of esperados) ok(av.includes(e), `aviso ${e}`)
   ok(av.length === esperados.length, `no hay más avisos que esos (${av.length})`)
 })
+// Cada aviso trae su instalación (#111).
+await como('admin', async () => {
+  const de = async titulo => (await filas('select instalacion_id, instalacion from public.avisos where titulo = $1', [titulo]))[0]
+  const revision = await de('Mantenimiento de generadores y equipos')
+  ok(revision.instalacion_id === calefaccion && revision.instalacion === 'Calefacción y agua caliente',
+    'un aviso de revisión trae su instalación')
+  const contrato = await de('Contrato de calefacción')
+  ok(contrato.instalacion_id === null && contrato.instalacion === 'Calefacción y agua caliente',
+    'un aviso de documento trae el nombre de su instalación, sin identificador')
+  ok((await de('Póliza de seguro')).instalacion === null, 'un documento de todo el edificio no trae instalación')
+})
+{
+  // Un documento de dos instalaciones. Va en una sola transacción, que se deshace al final:
+  // lo archiva la administración y lo mira la empresa de una de las dos.
+  const dosInstalaciones = '99999999-9999-4999-8999-999999999999'
+  const ser = c => db.exec(`set local request.jwt.claims = '${JSON.stringify({ sub: cuentas[c], role: 'authenticated' })}'; set local role authenticated`)
+  const nombres = async () => (await filas('select instalacion from public.avisos where referencia_id = $1', [dosInstalaciones]))[0]?.instalacion
+  await db.exec('begin')
+  try {
+    await ser('admin')
+    await archivar(dosInstalaciones, [calefaccion, extintores])
+    await db.query('update public.documentos set caduca = current_date + 10 where id = $1', [dosInstalaciones])
+    ok(await nombres() === 'Calefacción y agua caliente, Protección contra incendios',
+      'un aviso de un documento de dos instalaciones trae los dos nombres')
+    await ser('calor')
+    ok(await nombres() === 'Calefacción y agua caliente', 'la empresa solo ve el nombre de su instalación en el aviso')
+  } finally {
+    await db.exec('rollback')
+  }
+}
 
 console.log('\nHuecos')
 const huecos = async () => (await filas('select instalacion, falta from public.huecos order by 1, 2'))

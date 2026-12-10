@@ -104,7 +104,7 @@ export function hoy(ahora = new Date()): string {
 }
 
 /** Días de una fecha a otra, las dos como 2026-11-23. */
-const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000)
+export const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000)
 
 /** Si un documento está caducado, caduca pronto (en menos de DIAS_AVISO días) o sigue vigente. */
 export function caducidad(caduca: string | null, dia = hoy()): Caducidad {

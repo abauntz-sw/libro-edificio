@@ -56,4 +56,5 @@ export async function conRecuerdo<T>(
 export const CLAVE = {
   acceso: (authId: string) => `libro:${authId}:acceso`,
   parte: (authId: string) => `libro:${authId}:parte`,
+  resumen: (authId: string) => `libro:${authId}:resumen`,
 }

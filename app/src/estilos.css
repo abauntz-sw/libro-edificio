@@ -89,6 +89,7 @@ input, select, textarea {
 
 /* Subir documentos */
 h2 { font: 600 24px/1.2 var(--display); margin: 0; }
+h3 { font: 600 20px/1.2 var(--display); margin: 0; overflow-wrap: anywhere; }
 .zona {
   display: grid; justify-items: center; gap: 8px; text-align: center;
   border: 2px dashed var(--linea); border-radius: 4px; padding: 28px 16px; background: var(--sup);

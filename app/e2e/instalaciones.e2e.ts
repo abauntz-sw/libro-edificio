@@ -73,7 +73,10 @@ test('una instalación con documentos no se borra: se marca fuera de servicio', 
 test('una instalación sin documentos ni partes se borra, con sus revisiones previstas', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   supabase.instalaciones.push({ id: 'i-vacia', nombre: 'Antena', tipo_id: 'electricidad', estado: 'por-confirmar' })
-  supabase.revisionesPrevistas.push({ instalacion_id: 'i-vacia' }, { instalacion_id: 'i-vacia' })
+  supabase.revisionesPrevistas.push(
+    { id: 'r-antena-1', instalacion_id: 'i-vacia', descripcion: 'Revisión de la antena', periodicidad_meses: 12, proxima: '2027-05-01' },
+    { id: 'r-antena-2', instalacion_id: 'i-vacia', descripcion: 'Revisión del pararrayos', periodicidad_meses: 48, proxima: '2028-05-01' },
+  )
   await supabase.instalar(context)
   await entrar(page)
   await expect(grupo(page, 'Electricidad')).toContainText('Por confirmar')

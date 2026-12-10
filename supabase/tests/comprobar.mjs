@@ -354,6 +354,35 @@ await como('admin', async () => {
   ok(await falla(() => db.query('delete from public.instalaciones where id = $1', [id])), 'una instalación con documentos no se borra')
 })
 
+console.log('\nRevisiones desde la aplicación')
+// Como la aplicación: sin `returning`, y con la próxima fecha ya calculada.
+const nuevaRevision = (instalacion, descripcion, proxima) => db.query(
+  `insert into public.revisiones (edificio_id, instalacion_id, descripcion, periodicidad_meses, proxima)
+    values ($1, $2, $3, 12, $4)`, [edificio, instalacion, descripcion, proxima])
+// Cada cuenta prueba con una revisión que sí ve: la empresa, con la de su propia instalación.
+for (const [quien, instalacion, revision] of [['consulta', extintores, revGuarda], ['guarda', extintores, revGuarda], ['calor', calefaccion, revCaldera]]) {
+  await como(quien, async () => {
+    ok(await falla(() => nuevaRevision(instalacion, 'Prueba', hoy)), `${quien} no da de alta revisiones`)
+    ok((await filas(`update public.revisiones set descripcion = 'x' where id = $1 returning id`, [revision])).length === 0,
+      `${quien} no cambia revisiones`)
+    ok((await filas('delete from public.revisiones where id = $1 returning id', [revision])).length === 0, `${quien} no borra revisiones`)
+  })
+}
+await como('admin', async () => {
+  await nuevaRevision(calefaccion, 'Revisión de prueba', await dia('10 days'))
+  const nueva = await id('revisiones', 'descripcion', 'Revisión de prueba')
+  ok(await cuenta('select 1 from public.avisos where referencia_id = $1', [nueva]) === 1,
+    'una revisión nueva que vence en 10 días sale en los avisos de Inicio')
+  ok((await filas(`update public.revisiones set fuente = 'Norma ficticia', verificado = true where id = $1 returning id`, [nueva])).length === 1,
+    'la administración cambia una revisión')
+  const partes = await cuenta('select 1 from public.partes')
+  const suyos = (await filas('select id from public.partes where revision_id = $1', [revGuarda])).map(p => p.id)
+  ok((await filas('delete from public.revisiones where id = $1 returning id', [revGuarda])).length === 1, 'la administración borra una revisión')
+  ok(suyos.length > 0 && await cuenta('select 1 from public.partes') === partes
+    && await cuenta('select 1 from public.partes where id = any($1) and revision_id is null', [suyos]) === suyos.length,
+    'al borrar una revisión, sus partes se quedan, sin el enlace a ella')
+})
+
 console.log('\nUsuarios')
 await como('admin', async () => {
   ok(await falla(() => db.query(`update public.usuarios set activo = false where perfil = 'admin'`)), 'no se puede dejar el edificio sin administración')

@@ -5,6 +5,7 @@ import {
   borradorDe, type Borrador, borrar, cuenta, type Datos, EMPRESA_NUEVA, enlaceQR, type Estado, faltaEnAno, guardar,
   type Instalacion, leerInstalaciones, NOMBRE_ESTADO, porTipo,
 } from './instalaciones.ts'
+import { Revisiones } from './Revisiones.tsx'
 
 type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
 
@@ -23,7 +24,12 @@ export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; 
   useEffect(() => {
     let vigente = true
     leerInstalaciones(supabase).then(
-      datos => vigente && setCarga({ paso: 'listo', datos }),
+      datos => {
+        if (!vigente) return
+        setCarga({ paso: 'listo', datos })
+        // La que está abierta se queda con sus datos al día: por ejemplo, cuántas revisiones tiene ahora.
+        setAbierta(a => a && a !== 'nueva' ? datos.instalaciones.find(i => i.id === a.id) ?? a : a)
+      },
       (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
@@ -96,6 +102,7 @@ export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; 
                           i.ubicacion,
                           cuenta(i.documentos, 'documento', 'documentos'),
                           cuenta(i.partes, 'parte', 'partes'),
+                          cuenta(i.revisiones, 'revisión', 'revisiones'),
                         ].filter(Boolean).join(' · ')}
                       </span>
                       <span><span className={`chip ${MARCA[i.estado]}`}>{NOMBRE_ESTADO[i.estado]}</span></span>
@@ -116,6 +123,10 @@ export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; 
             ? hacer(() => guardar(supabase, datos.edificio, b), `Añadida: ${b.nombre.trim()}.`)
             : hacer(() => guardar(supabase, datos.edificio, b, abierta.id), `Guardado: ${b.nombre.trim()}.`)}
         />
+      )}
+
+      {datos && abierta !== null && abierta !== 'nueva' && (
+        <Revisiones supabase={supabase} edificio={datos.edificio} instalacion={abierta} alCambiar={() => setIntento(n => n + 1)} />
       )}
 
       {datos && abierta !== null && abierta !== 'nueva' && (

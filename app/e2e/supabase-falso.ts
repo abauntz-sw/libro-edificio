@@ -102,8 +102,9 @@ export class SupabaseFalso {
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
   instalaciones = [...TABLAS.instalaciones] as Record<string, unknown>[]
-  /** Las revisiones previstas, para contar las de cada instalación. Se borran con ella. */
-  revisionesPrevistas = [...TABLAS.revisiones] as { instalacion_id: string }[]
+  /** Las revisiones previstas de todas las instalaciones. Se borran con ella. Un test puede añadir más. */
+  revisionesPrevistas = TABLAS.revisiones.map(r => ({ fuente: 'pendiente', verificado: false, ultima: null, ...r as object })) as
+    Record<string, unknown>[]
   /** Las empresas y personas del edificio. Se añaden al crear una empresa desde Instalaciones. */
   contactos: Record<string, unknown>[] = [
     { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
@@ -170,6 +171,7 @@ export class SupabaseFalso {
     if (tabla === 'instalaciones' && (peticion.method() !== 'GET' || url.searchParams.get('select')?.includes('(count)'))) {
       return this.contestarInstalaciones(ruta, url)
     }
+    if (tabla === 'revisiones') return this.contestarRevisiones(ruta, url)
     if (tabla === 'contactos' && peticion.method() === 'POST') {
       const contacto = { id: `c-${this.contactos.length}`, ...peticion.postDataJSON() as Record<string, unknown> }
       this.contactos.push(contacto)
@@ -301,6 +303,40 @@ export class SupabaseFalso {
     this.instalaciones = this.instalaciones.filter(x => x !== i)
     this.revisionesPrevistas = this.revisionesPrevistas.filter(r => r.instalacion_id !== id)
     return hecho(204, i ? 1 : 0)
+  }
+
+  /**
+   * Las revisiones previstas: leerlas (las de una instalación, o todas para el formulario de parte), con cuántos
+   * partes las han cerrado, darlas de alta, cambiarlas y borrarlas. Como la base de datos, al borrar una revisión
+   * sus partes se quedan, sin el enlace a ella (`on delete set null`).
+   */
+  private async contestarRevisiones(ruta: Route, url: URL) {
+    const peticion = ruta.request()
+    const filtro = (campo: string) => url.searchParams.get(campo)?.replace(/^eq\./, '')
+    const instalacion = filtro('instalacion_id')
+    const id = filtro('id')
+    const hecho = (status: number, n: number) =>
+      ruta.fulfill({ status, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${n}` }, body: '' })
+    const partes = (revision: unknown) => [...this.partes.values()].filter(p => p.revision_id === revision).length
+    if (peticion.method() === 'GET') {
+      return ruta.fulfill({
+        status: 200, headers: CORS, json: this.revisionesPrevistas
+          .filter(r => !instalacion || r.instalacion_id === instalacion)
+          .map(r => ({ ...r, partes: [{ count: partes(r.id) }] })),
+      })
+    }
+    if (peticion.method() === 'POST') {
+      this.revisionesPrevistas.push({ id: `r-${this.revisionesPrevistas.length}`, ...peticion.postDataJSON() as Record<string, unknown> })
+      return hecho(201, 1)
+    }
+    const r = this.revisionesPrevistas.find(x => x.id === id)
+    if (peticion.method() === 'PATCH') {
+      if (r) Object.assign(r, peticion.postDataJSON())
+      return hecho(204, r ? 1 : 0)
+    }
+    this.revisionesPrevistas = this.revisionesPrevistas.filter(x => x !== r)
+    for (const p of this.partes.values()) if (p.revision_id === id) p.revision_id = null
+    return hecho(204, r ? 1 : 0)
   }
 
   /**

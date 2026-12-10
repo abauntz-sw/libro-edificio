@@ -3,9 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
 import { Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
-import { Contactos } from './Contactos.tsx'
 import { Huecos } from './Huecos.tsx'
-import { Instalaciones } from './Instalaciones.tsx'
+import { PantallaConfiguracion } from './PantallaConfiguracion.tsx'
 import { Parte } from './Parte.tsx'
 import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Papelera } from './Papelera.tsx'
@@ -13,10 +12,9 @@ import { Pendientes } from './Pendientes.tsx'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Resumen } from './Resumen.tsx'
 import { Subir } from './Subir.tsx'
-import { Usuarios } from './Usuarios.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'instalaciones' | 'contactos' | 'usuarios'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'instalaciones', 'contactos', 'usuarios']
+type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'configuracion'
+const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'configuracion']
 
 /** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
 function pantallaDe(estado: unknown): Pantalla {
@@ -216,9 +214,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
               {/* La papelera solo la ve la administración. */}
               {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
-              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('instalaciones')}>Instalaciones</button>}
-              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('contactos')}>Empresas y personas</button>}
-              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('usuarios')}>Usuarios</button>}
+              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('configuracion')}>Configuración</button>}
             </div>
             <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
               actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
@@ -235,16 +231,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           <Papelera supabase={supabase} volver={volver} />
         )}
 
-        {carga.paso === 'listo' && pantalla === 'instalaciones' && carga.acceso.perfil === 'admin' && (
-          <Instalaciones supabase={supabase} volver={volver} />
-        )}
-
-        {carga.paso === 'listo' && pantalla === 'contactos' && carga.acceso.perfil === 'admin' && (
-          <Contactos supabase={supabase} volver={volver} />
-        )}
-
-        {carga.paso === 'listo' && pantalla === 'usuarios' && carga.acceso.perfil === 'admin' && (
-          <Usuarios supabase={supabase} volver={volver} />
+        {carga.paso === 'listo' && pantalla === 'configuracion' && carga.acceso.perfil === 'admin' && (
+          <PantallaConfiguracion supabase={supabase} volver={volver} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (

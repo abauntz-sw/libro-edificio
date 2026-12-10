@@ -1,6 +1,6 @@
 // Issue #20: la administración da de alta, cambia y borra las empresas y personas del edificio.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -11,9 +11,7 @@ test.afterEach(() => {
 })
 
 async function entrar(page: Page) {
-  await abrir(page)
-  await page.getByRole('button', { name: 'Empresas y personas' }).click()
-  await page.getByRole('heading', { name: 'Empresas y personas' }).waitFor()
+  await abrirConfiguracion(page, 'Empresas y personas')
 }
 
 const lista = (page: Page) => page.getByRole('list', { name: 'Empresas y personas' })
@@ -92,5 +90,5 @@ test('la guarda no ve Empresas y personas', async ({ page, context }) => {
   await supabase.instalar(context)
   await abrir(page)
   await expect(page.getByRole('button', { name: 'Registrar parte' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Empresas y personas' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Configuración' })).toHaveCount(0)
 })

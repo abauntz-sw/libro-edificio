@@ -12,7 +12,7 @@ type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'e
 const MARCA: Record<Estado, string> = { activa: 'ok', 'por-confirmar': 'aviso', 'fuera-de-servicio': 'crit', 'no-aplica': '' }
 
 /** Configuración › Instalaciones: lo que hay en el edificio. Solo la ve la administración. */
-export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
@@ -61,15 +61,9 @@ export function Instalaciones({ supabase, volver }: { supabase: SupabaseClient; 
 
   return (
     <>
-      <div>
-        {abierta === null
-          ? <button className="btn" onClick={volver}>← Inicio</button>
-          : <button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Instalaciones</button>}
-      </div>
-      <div className="pila">
-        <p className="suave">Configuración</p>
-        <h1>Instalaciones</h1>
-      </div>
+      {abierta !== null && (
+        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Instalaciones</button></div>
+      )}
 
       {aviso && <p className="hecho" role="status">{aviso}</p>}
       {error && <p className="error" role="alert">{error}</p>}

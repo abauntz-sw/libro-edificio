@@ -6,7 +6,7 @@
 // También contesta por la función «archivos», para los certificados y las fotos de los partes,
 // y para bajar los documentos del Archivo.
 
-import type { BrowserContext, Page, Route } from '@playwright/test'
+import { type BrowserContext, expect, type Page, type Route } from '@playwright/test'
 import { leerCabeceraJpeg } from '../src/cabecera-jpeg.ts'
 
 export const SUPABASE = 'http://supabase.prueba'
@@ -517,6 +517,18 @@ export async function abrir(pagina: Page) {
   await pagina.goto('/')
   await pagina.getByRole('heading', { name: 'Inicio' }).waitFor()
 }
+
+/** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
+export async function abrirConfiguracion(pagina: Page, pestana: string) {
+  await abrir(pagina)
+  await pagina.getByRole('button', { name: 'Configuración' }).click()
+  await pestanaDe(pagina, pestana).click()
+  await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** Una pestaña de Configuración. Sus nombres se repiten en las listas: por eso se busca en su grupo. */
+export const pestanaDe = (pagina: Page, pestana: string) =>
+  pagina.getByRole('group', { name: 'Qué configurar' }).getByRole('button', { name: pestana, exact: true })
 
 /** Rellena un parte que cierra la revisión de extintores. */
 export async function rellenarParte(pagina: Page, frase: string) {

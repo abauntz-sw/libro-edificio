@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Acceso } from './acceso.ts'
+import { diasEntre } from './archivo.ts'
 import type { TipoParte } from './parte.ts'
 
 /** Los días hacia delante en que Inicio avisa. La vista `avisos` trae 90: aquí se recortan. */
@@ -159,9 +160,6 @@ function filasDe<T>(r: { data: unknown[] | null; error: { message: string } | nu
   if (r.error) throw new Error(`No se pudieron leer ${que}: ${r.error.message}`)
   return (r.data ?? []) as T[]
 }
-
-/** Días de una fecha a otra, las dos como 2026-12-09. */
-const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000)
 
 /** Si un aviso ya ha pasado su fecha. */
 export const vencido = (a: Aviso, dia: string) => a.fecha < dia

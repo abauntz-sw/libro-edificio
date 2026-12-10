@@ -143,6 +143,11 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
   const acceso = carga.paso === 'listo' ? carga.acceso : null
 
+  /** El edificio ha cambiado de nombre en Configuración: la cabecera lo enseña ya, sin volver a cargar. */
+  function renombrar(edificio: string) {
+    setCarga(c => c.paso === 'listo' ? { ...c, acceso: { ...c.acceso, edificio } } : c)
+  }
+
   // La consulta no registra partes: si escanea un QR, ve el inicio.
   const enInicio = pantalla === 'inicio' || (pantalla === 'parte' && acceso?.perfil === 'consulta')
 
@@ -232,7 +237,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
         )}
 
         {carga.paso === 'listo' && pantalla === 'configuracion' && carga.acceso.perfil === 'admin' && (
-          <PantallaConfiguracion supabase={supabase} volver={volver} />
+          <PantallaConfiguracion supabase={supabase} volver={volver} alRenombrar={renombrar} />
         )}
 
         {carga.paso === 'listo' && pantalla === 'huecos' && (

@@ -1,15 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useState } from 'react'
 import { Contactos } from './Contactos.tsx'
+import { FichaEdificio } from './FichaEdificio.tsx'
 import { Instalaciones } from './Instalaciones.tsx'
 import { TiposDocumento } from './TiposDocumento.tsx'
 import { Usuarios } from './Usuarios.tsx'
 
-type Pestana = 'instalaciones' | 'contactos' | 'tipos' | 'usuarios'
+type Pestana = 'instalaciones' | 'contactos' | 'tipos' | 'usuarios' | 'edificio'
 
-/** Las pestañas, en el orden del prototipo. */
+/** Las pestañas, en el orden del prototipo. Edificio no está en él: la pide el #20, y va la última. */
 const PESTANAS: [Pestana, string][] = [
   ['instalaciones', 'Instalaciones'], ['contactos', 'Empresas y personas'], ['tipos', 'Tipos de documento'], ['usuarios', 'Usuarios'],
+  ['edificio', 'Edificio'],
 ]
 
 /**
@@ -19,7 +21,12 @@ const PESTANAS: [Pestana, string][] = [
  * Las pestañas no se mueven al abrir una ficha: así el foco no se pierde al pasar de una a otra.
  * Al cambiar de pestaña, lo que no se haya guardado se pierde, como en el prototipo.
  */
-export function PantallaConfiguracion({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function PantallaConfiguracion({ supabase, volver, alRenombrar }: {
+  supabase: SupabaseClient
+  volver: () => void
+  /** El edificio tiene otro nombre: la cabecera lo enseña. */
+  alRenombrar: (nombre: string) => void
+}) {
   const [pestana, setPestana] = useState<Pestana>('instalaciones')
   return (
     <>
@@ -34,6 +41,7 @@ export function PantallaConfiguracion({ supabase, volver }: { supabase: Supabase
       {pestana === 'contactos' && <Contactos supabase={supabase} />}
       {pestana === 'tipos' && <TiposDocumento supabase={supabase} />}
       {pestana === 'usuarios' && <Usuarios supabase={supabase} />}
+      {pestana === 'edificio' && <FichaEdificio supabase={supabase} alRenombrar={alRenombrar} />}
     </>
   )
 }

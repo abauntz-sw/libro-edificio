@@ -66,7 +66,13 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
-## Instalaciones
+## Configuración
+
+Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, con su botón en Inicio. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
+
+Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo.
+
+### Instalaciones
 
 Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada por tipo, con su estado, su empresa responsable y cuántos documentos, partes y revisiones tiene.
 
@@ -82,7 +88,7 @@ Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada p
   - Al registrar el parte de una revisión, la base de datos mueve sola su próxima fecha.
   - Al borrar una revisión, sus partes se quedan, pero sin el enlace a ella.
 
-## Empresas y personas
+### Empresas y personas
 
 Quién trabaja en el edificio: empresas mantenedoras, guardas, técnicos y otros. Solo lo ve la administración. La lista va por orden alfabético, con el papel de cada uno, su teléfono y las instalaciones que mantiene.
 
@@ -90,7 +96,15 @@ Quién trabaja en el edificio: empresas mantenedoras, guardas, técnicos y otros
 - **El papel no se cambia** si mantiene instalaciones o tiene una cuenta para entrar. Instalaciones solo ofrece las empresas mantenedoras, y la cuenta de una guarda o de una empresa va con un contacto de ese papel.
 - **Borrar:** solo un contacto que no se usa en ningún sitio. Si mantiene una instalación, se encarga de una revisión, tiene partes o una cuenta para entrar, la ficha dice dónde se usa. Lo comprueba también la base de datos.
 
-## Usuarios
+### Tipos de documento
+
+Los que se eligen al subir un archivo. La lista va por orden alfabético, con cuántos documentos tiene cada tipo, también los de la Papelera.
+
+- **De serie:** valen para cualquier edificio y no se cambian. En la base de datos no tienen edificio.
+- **Propios del edificio:** se añaden y se renombran. El nombre no repite el de otro tipo, tampoco el de uno de serie, aunque cambien las tildes o las mayúsculas: al subir un documento no se distinguirían.
+- **Borrar:** solo un tipo propio sin documentos. Lo comprueba también la base de datos.
+
+### Usuarios
 
 Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración.
 
@@ -100,6 +114,14 @@ Quién puede entrar en el Libro y con qué perfil. Solo lo ve la administración
 - **Dar de baja y reactivar:** quien está de baja no ve nada, aunque tenga la sesión abierta. Sus partes y documentos se conservan. La base de datos no deja el edificio sin administración.
 
 Invitar usa la función `usuarios`. Cada vez que alguien abre la aplicación se apunta su último acceso, con `anotar_acceso`.
+
+### Edificio
+
+La ficha del edificio: nombre, tipo, capacidad, dirección, años de construcción y de la última reforma, propiedad, gestión, temporada y notas.
+
+- **Lo que no vale** se dice junto a su campo: un código postal sin sus 5 cifras, un año que no tiene 4 cifras o es del futuro, una reforma anterior a la construcción o una capacidad con decimales.
+- **Al guardar,** la cabecera enseña el nombre nuevo.
+- **El repositorio** del edificio no sale: la base de datos no deja cambiarlo desde la aplicación.
 
 ## Sin cobertura
 
@@ -193,6 +215,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/App.tsx` | Decide qué pantalla toca según haya sesión o no |
 | `src/Entrada.tsx` | Pantalla para entrar con el correo |
 | `src/Inicio.tsx` | Lo que se ve al entrar: cabecera y nombre del edificio |
+| `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |
 | `src/estilos.css` | Colores y letras, tomados del prototipo |

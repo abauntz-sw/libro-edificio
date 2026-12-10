@@ -4,6 +4,21 @@ La web del Libro del Edificio. Es una PWA: se abre en el navegador y también se
 
 De momento es un esqueleto. Deja entrar con el correo, muestra el nombre del edificio y el informe de huecos, deja subir documentos y registrar partes.
 
+## Inicio
+
+Al entrar, cada persona ve lo que le toca, de arriba abajo:
+
+- **Avisos:** documentos y revisiones vencidos, en rojo y primero, y los que vencen en los próximos 30 días. Los 30 días son la constante `DIAS_AVISO_INICIO` de `resumen.ts`. Sale de la vista `avisos`, que trae cada aviso con su instalación.
+- **Próximas revisiones:** las 5 siguientes desde hoy, aunque falten más de 30 días. Las que no tienen fecha (periodicidad por definir) no salen.
+- **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes».
+- **Documentación que falta:** cuántos documentos faltan, con un botón al informe de huecos.
+
+Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. La guarda y las empresas tienen «Registrar parte» arriba y grande.
+
+No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
+
+Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red pero la lectura falla, también, con el aviso «No se ha podido leer lo de ahora». Qué está vencido se calcula con la fecha de hoy, así que lo guardado ayer se lee bien hoy.
+
 ## Subir documentos
 
 La administración y las empresas pueden subir PDF desde la web, sin herramientas ni Git. La guarda y la consulta no ven el botón.

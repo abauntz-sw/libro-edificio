@@ -408,6 +408,47 @@ await como('admin', async () => {
   ok(await falla(() => db.query('delete from public.contactos where id = $1', [guardaContacto])), 'un contacto con una cuenta para entrar no se borra')
 })
 
+console.log('\nTipos de documento desde la aplicación')
+// Como la aplicación: sin `returning`, y el identificador lo pone la base de datos.
+const nuevoTipo = nombre => db.query('insert into public.tipos_documento (edificio_id, nombre) values ($1, $2)', [edificio, nombre])
+await como('admin', () => nuevoTipo('Registro de legionela'), { guardar: true })
+const propio = await id('tipos_documento', 'nombre', 'Registro de legionela')
+for (const quien of ['consulta', 'guarda', 'calor']) {
+  await como(quien, async () => {
+    ok(await falla(() => nuevoTipo('Libro de visitas')), `${quien} no añade tipos de documento`)
+    ok((await filas(`update public.tipos_documento set nombre = 'x' where id = $1 returning id`, [propio])).length === 0,
+      `${quien} no cambia tipos de documento`)
+    ok((await filas('delete from public.tipos_documento where id = $1 returning id', [propio])).length === 0, `${quien} no borra tipos de documento`)
+  })
+}
+await como('admin', async () => {
+  ok(await falla(() => nuevoTipo('Registro de legionela')), 'no hay dos tipos propios con el mismo nombre')
+  ok((await filas(`update public.tipos_documento set nombre = 'Registro de legionela y ACS' where id = $1 returning id`, [propio])).length === 1,
+    'la administración renombra un tipo propio')
+  ok((await filas(`update public.tipos_documento set nombre = 'x' where id = 'certificado' returning id`)).length === 0, 'un tipo de serie no se cambia')
+  ok((await filas(`delete from public.tipos_documento where id = 'factura' returning id`)).length === 0, 'un tipo de serie no se borra')
+  await db.query('update public.documentos set tipo_id = $1 where id = $2', [propio, doc])
+  ok(await cuenta('select 1 from public.documentos where tipo_id = $1', [propio]) === 1
+    && await falla(() => db.query('delete from public.tipos_documento where id = $1', [propio])), 'un tipo con documentos no se borra')
+})
+await como('admin', async () => {
+  ok((await filas('delete from public.tipos_documento where id = $1 returning id', [propio])).length === 1, 'la administración borra un tipo propio sin documentos')
+}, { guardar: true })
+
+console.log('\nFicha del edificio desde la aplicación')
+for (const quien of ['consulta', 'guarda', 'calor']) {
+  await como(quien, async () => {
+    ok((await filas(`update public.edificios set notas = 'x' where id = $1 returning id`, [edificio])).length === 0, `${quien} no cambia la ficha del edificio`)
+  })
+}
+await como('admin', async () => {
+  ok((await filas(`update public.edificios set nombre = 'Albergue Renombrado (ficticio)', capacidad_personas = 42, temporada_apertura = null
+    where id = $1 returning id`, [edificio])).length === 1, 'la administración cambia la ficha del edificio')
+  ok(await falla(() => db.query(`update public.edificios set codigo_postal = '3100' where id = $1`, [edificio])), 'un código postal sin sus 5 cifras no se guarda')
+  ok(await falla(() => db.query(`update public.edificios set capacidad_personas = -1 where id = $1`, [edificio])), 'una capacidad negativa no se guarda')
+  ok(await falla(() => db.query(`update public.edificios set municipio = null where id = $1`, [edificio])), 'el municipio no se deja vacío')
+})
+
 console.log('\nUsuarios')
 await como('admin', async () => {
   ok(await falla(() => db.query(`update public.usuarios set activo = false where perfil = 'admin'`)), 'no se puede dejar el edificio sin administración')

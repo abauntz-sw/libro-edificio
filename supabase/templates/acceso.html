@@ -1,0 +1,7 @@
+<h2>Libro del Edificio</h2>
+<p>Tu código para entrar es:</p>
+<p style="font-size:28px; font-weight:bold; letter-spacing:4px">{{ .Token }}</p>
+<p>Si lo has pedido tú, escríbelo en la pantalla donde pusiste tu correo.</p>
+<p>Si te han invitado, entra con este enlace: <a href="{{ .ConfirmationURL }}">Entrar en el Libro</a>. Ábrelo en el móvil o el ordenador donde vayas a usar el Libro.</p>
+<p><b>El código y el enlace caducan en una hora</b> y solo sirven una vez. Si han caducado, pide otro: abre <a href="{{ .SiteURL }}">{{ .SiteURL }}</a>, escribe tu correo, {{ .Email }}, y pulsa «Enviar código».</p>
+<p>Si no esperabas este correo, no hagas nada.</p>

@@ -20,6 +20,7 @@ Esquema de Supabase (PostgreSQL) del Libro del Edificio.
 | `seed.sql` | Carga un albergue ficticio. Nunca se usa en producción |
 | `tests/comprobar.mjs` | Comprueba el esquema y los permisos de cada perfil |
 | `config.toml` | Configuración de la CLI de Supabase |
+| `templates/acceso.html` | El correo para entrar, con el código y el enlace. Ver [El correo para entrar](#el-correo-para-entrar) |
 | `functions/` | Funciones que se ejecutan en Supabase. Ver su [README](functions/README.md) |
 
 ## Probarlo sin cuenta
@@ -82,6 +83,22 @@ npx -y supabase@3.1.0 db push --remote --include-all
 Esa migración se aplica después de otras más nuevas. Antes de usarlo, comprueba que no choca con lo que cambian las migraciones más nuevas.
 
 Para ver qué tiene apuntado el proyecto: `npx -y supabase@3.1.0 migration list --remote`.
+
+## El correo para entrar
+
+Es el mismo correo en dos casos: cuando alguien pulsa «Enviar código» en la pantalla de entrada y cuando la administración lo invita desde **Usuarios**. Lleva un código y un enlace. Los dos caducan en una hora y solo sirven una vez.
+
+La plantilla está en [`templates/acceso.html`](templates/acceso.html). `config.toml` la usa en el Supabase del ordenador, pero **no llega sola a `libro-dev`**. Cada vez que cambie, cópiala a mano:
+
+1. En el panel de Supabase, **Authentication → Emails → Magic Link**.
+2. **Subject:** `Tu código para el Libro del Edificio`, el mismo que en `config.toml`.
+3. **Body:** todo el contenido de `templates/acceso.html`.
+4. Pide un código con tu correo y mira que llega bien.
+
+Ten en cuenta dos cosas:
+
+- **La plantilla dice que caducan en una hora.** Si se cambia **Email OTP Expiration** en el panel, o `otp_expiry` en `config.toml`, cambia también el texto.
+- **El enlace para pedir otro código es `{{ .SiteURL }}`.** Es la **Site URL** de **Authentication → URL Configuration**, y tiene que ser la dirección de la aplicación.
 
 ## Dar de alta a una persona a mano
 

@@ -254,6 +254,12 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# El correo para entrar: el de «Enviar código» y el de la invitación desde Usuarios.
+# Aquí solo vale para el Supabase del ordenador. En libro-dev se copia a mano: ver supabase/README.md.
+[auth.email.template.magic_link]
+subject = "Tu código para el Libro del Edificio"
+content_path = "./supabase/templates/acceso.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

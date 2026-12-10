@@ -45,13 +45,15 @@ const USUARIOS: Record<PerfilFalso, { id: string; nombre: string; perfil: Perfil
 const aDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10)
 
 const TABLAS: Record<string, unknown[]> = {
-  contactos: [
-    { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
-    { id: 'c-calor', nombre: 'Calor Ficticio SL', rol: 'mantenedora' },
-    { id: 'c-extintores', nombre: 'Extintores Ficticios SL', rol: 'mantenedora' },
+  edificios: [{ id: 'e1', nombre: 'Albergue de Ejemplo (ficticio)' }],
+  instalaciones: [
+    { id: 'i-incendios', nombre: 'Protección contra incendios', tipo_id: 'contraincendios', estado: 'activa', empresa_id: null },
+    { id: 'i-calor', nombre: 'Calefacción y agua caliente', tipo_id: 'calefaccion-acs', estado: 'activa', empresa_id: 'c-calor' },
   ],
-  edificios: [{ nombre: 'Albergue de Ejemplo (ficticio)' }],
-  instalaciones: [{ id: 'i-incendios', nombre: 'Protección contra incendios' }, { id: 'i-calor', nombre: 'Calefacción y agua caliente' }],
+  tipos_instalacion: [
+    { id: 'calefaccion-acs', nombre: 'Calefacción y agua caliente' }, { id: 'contraincendios', nombre: 'Contraincendios' },
+    { id: 'electricidad', nombre: 'Electricidad' },
+  ],
   tipos_documento: [{ id: 'certificado', nombre: 'Certificado' }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' }, { id: 'licencia', nombre: 'Licencia' }],
   // Una vence en 6 días: sale en los avisos de Inicio. La otra, en 4 meses: solo entre las próximas.
   revisiones: [{
@@ -140,7 +142,15 @@ export class SupabaseFalso {
   /** Los documentos del Archivo y de la Papelera. Se cambian al mandarlos a la papelera o recuperarlos. */
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
-  instalaciones = [...TABLAS.instalaciones]
+  instalaciones = [...TABLAS.instalaciones] as Record<string, unknown>[]
+  /** Las revisiones previstas, para contar las de cada instalación. Se borran con ella. */
+  revisionesPrevistas = [...TABLAS.revisiones] as { instalacion_id: string }[]
+  /** Las empresas y personas del edificio. Se añaden al crear una empresa desde Instalaciones. */
+  contactos: Record<string, unknown>[] = [
+    { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
+    { id: 'c-calor', nombre: 'Calor Ficticio SL', rol: 'mantenedora' },
+    { id: 'c-extintores', nombre: 'Extintores Ficticios SL', rol: 'mantenedora' },
+  ]
   /** Lo que devuelve la vista `avisos`. Un test puede vaciarla. */
   avisos: Record<string, unknown>[] = avisosDeEjemplo()
   /** La lista de Configuración › Usuarios. */
@@ -198,8 +208,20 @@ export class SupabaseFalso {
     const filas = tabla === 'usuarios' ? (url.searchParams.has('auth_id') ? [USUARIOS[this.perfil]] : this.usuarios)
       : tabla === 'instalaciones' ? this.instalaciones
       : tabla === 'avisos' ? this.avisos
+      // Instalaciones pide solo las empresas (rol=eq.mantenedora). Usuarios e Inicio, todos.
+      : tabla === 'contactos' ? this.contactos.filter(c => !url.searchParams.has('rol') || url.searchParams.get('rol') === `eq.${c.rol}`)
       : tabla && TABLAS[tabla]
     if (tabla === 'partes' && peticion.method() === 'GET') return this.contestarPartes(ruta, url)
+    // La pantalla Instalaciones pide además cuántos documentos, partes y revisiones tiene cada una.
+    if (tabla === 'instalaciones' && (peticion.method() !== 'GET' || url.searchParams.get('select')?.includes('(count)'))) {
+      return this.contestarInstalaciones(ruta, url)
+    }
+    if (tabla === 'contactos' && peticion.method() === 'POST') {
+      const contacto = { id: `c-${this.contactos.length}`, ...peticion.postDataJSON() as Record<string, unknown> }
+      this.contactos.push(contacto)
+      return ruta.fulfill({ status: 201, headers: CORS, json: { id: contacto.id } })
+    }
+
     if (filas && peticion.method() === 'GET') {
       // Con .maybeSingle() la librería pide un solo objeto.
       const unoSolo = (peticion.headers().accept ?? '').includes('vnd.pgrst.object')
@@ -300,6 +322,46 @@ export class SupabaseFalso {
     }))
     const filas = ordenar([...partesDeEjemplo(), ...llegados] as Record<string, unknown>[], url.searchParams.get('order') ?? '')
     return ruta.fulfill({ status: 200, headers: CORS, json: filas.slice(0, Number(url.searchParams.get('limit') ?? Infinity)) })
+  }
+
+  /**
+   * Las instalaciones de la pantalla de Configuración: leerlas con lo que tienen, darlas de alta, cambiarlas y borrarlas.
+   * Como la base de datos: el nombre no se repite, y no se borra una instalación con documentos o partes.
+   */
+  private async contestarInstalaciones(ruta: Route, url: URL) {
+    const peticion = ruta.request()
+    const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+    const fallo = (code: string, message: string) => ruta.fulfill({ status: 409, headers: CORS, json: { code, message, details: null, hint: null } })
+    const hecho = (status: number, n: number) => ruta.fulfill({ status, headers: { ...CORS, 'content-range': `*/${n}` }, body: '' })
+    const documentos = (i: string) => this.documentos.filter(d => d.documento_instalaciones.some(x => x.instalacion_id === i)).length
+    const partes = (i: string) => [...this.partes.values()].filter(p => p.instalacion_id === i).length
+    if (peticion.method() === 'GET') {
+      const vacia = { tipo_id: 'otro', estado: 'activa', ubicacion: null, marca: null, modelo: null, numero_serie: null, ano_instalacion: null, empresa_id: null, notas: null }
+      return ruta.fulfill({
+        status: 200, headers: CORS, json: this.instalaciones.map(i => ({
+          ...vacia, ...i, documento_instalaciones: [{ count: documentos(String(i.id)) }], partes: [{ count: partes(String(i.id)) }], revisiones: [{ count: this.revisionesPrevistas.filter(r => r.instalacion_id === i.id).length }],
+        })),
+      })
+    }
+    const cambios = (peticion.method() === 'DELETE' ? {} : peticion.postDataJSON()) as Record<string, unknown>
+    if (cambios.nombre !== undefined && this.instalaciones.some(i => i.nombre === cambios.nombre && i.id !== id)) {
+      return fallo('23505', 'duplicate key value violates unique constraint "instalaciones_edificio_id_nombre_key"')
+    }
+    if (peticion.method() === 'POST') {
+      this.instalaciones.push({ id: `i-${this.instalaciones.length}`, ...cambios } as never)
+      return hecho(201, 1)
+    }
+    const i = this.instalaciones.find(x => x.id === id)
+    if (peticion.method() === 'PATCH') {
+      if (i) Object.assign(i, cambios)
+      return hecho(204, i ? 1 : 0)
+    }
+    if (i && documentos(String(i.id)) + partes(String(i.id)) > 0) {
+      return fallo('23503', 'update or delete on table "instalaciones" violates foreign key constraint')
+    }
+    this.instalaciones = this.instalaciones.filter(x => x !== i)
+    this.revisionesPrevistas = this.revisionesPrevistas.filter(r => r.instalacion_id !== id)
+    return hecho(204, i ? 1 : 0)
   }
 
   /**

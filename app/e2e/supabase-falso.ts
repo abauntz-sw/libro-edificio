@@ -106,8 +106,8 @@ export class SupabaseFalso {
   revisionesPrevistas = [...TABLAS.revisiones] as { instalacion_id: string }[]
   /** Las empresas y personas del edificio. Se añaden al crear una empresa desde Instalaciones. */
   contactos: Record<string, unknown>[] = [
-    { id: 'c-guarda', nombre: 'Guarda de Ejemplo', rol: 'guarda' },
-    { id: 'c-calor', nombre: 'Calor Ficticio SL', rol: 'mantenedora' },
+    { id: 'c-guarda', nombre: 'Guarda de Ejemplo', tipo: 'persona', rol: 'guarda' },
+    { id: 'c-calor', nombre: 'Calor Ficticio SL', tipo: 'empresa', rol: 'mantenedora' },
   ]
   /** La lista de Configuración › Usuarios. */
   usuarios: Record<string, unknown>[] = [{
@@ -169,6 +169,10 @@ export class SupabaseFalso {
     // La pantalla Instalaciones pide además cuántos documentos, partes y revisiones tiene cada una.
     if (tabla === 'instalaciones' && (peticion.method() !== 'GET' || url.searchParams.get('select')?.includes('(count)'))) {
       return this.contestarInstalaciones(ruta, url)
+    }
+    // Empresas y personas pide además dónde se usa cada uno, y los cambia y los borra.
+    if (tabla === 'contactos' && (['PATCH', 'DELETE'].includes(peticion.method()) || url.searchParams.get('select')?.includes('(count)'))) {
+      return this.contestarContactos(ruta, url)
     }
     if (tabla === 'contactos' && peticion.method() === 'POST') {
       const contacto = { id: `c-${this.contactos.length}`, ...peticion.postDataJSON() as Record<string, unknown> }
@@ -301,6 +305,40 @@ export class SupabaseFalso {
     this.instalaciones = this.instalaciones.filter(x => x !== i)
     this.revisionesPrevistas = this.revisionesPrevistas.filter(r => r.instalacion_id !== id)
     return hecho(204, i ? 1 : 0)
+  }
+
+  /**
+   * Empresas y personas: leerlas con dónde se usa cada una, cambiarlas y borrarlas. Como la base de datos,
+   * no se borra un contacto que usa una instalación, una revisión, un parte o una cuenta para entrar.
+   */
+  private async contestarContactos(ruta: Route, url: URL) {
+    const peticion = ruta.request()
+    const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+    const hecho = (status: number, n: number) =>
+      ruta.fulfill({ status, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${n}` }, body: '' })
+    const usos = (c: unknown) => ({
+      instalaciones: this.instalaciones.filter(i => i.empresa_id === c).map(i => ({ nombre: i.nombre })),
+      revisiones: [{ count: this.revisionesPrevistas.filter(r => (r as Record<string, unknown>).responsable_id === c).length }],
+      partes: [{ count: [...this.partes.values()].filter(p => p.empresa_id === c).length }],
+      usuarios: [{ count: this.usuarios.filter(u => u.contacto_id === c).length }],
+    })
+    if (peticion.method() === 'GET') {
+      return ruta.fulfill({ status: 200, headers: CORS, json: this.contactos.map(c => ({ telefono: null, email: null, ...c, ...usos(c.id) })) })
+    }
+    const c = this.contactos.find(x => x.id === id)
+    if (peticion.method() === 'PATCH') {
+      if (c) Object.assign(c, peticion.postDataJSON())
+      return hecho(204, c ? 1 : 0)
+    }
+    const u = c && usos(c.id)
+    if (u && u.instalaciones.length + u.revisiones[0].count + u.partes[0].count + u.usuarios[0].count > 0) {
+      return ruta.fulfill({
+        status: 409, headers: CORS,
+        json: { code: '23503', message: 'update or delete on table "contactos" violates foreign key constraint', details: null, hint: null },
+      })
+    }
+    this.contactos = this.contactos.filter(x => x !== c)
+    return hecho(204, c ? 1 : 0)
   }
 
   /**

@@ -9,7 +9,7 @@ import {
 type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
 
 /** Configuración › Empresas y personas: quién trabaja en el edificio. Solo la ve la administración. */
-export function Contactos({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function Contactos({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
@@ -53,15 +53,9 @@ export function Contactos({ supabase, volver }: { supabase: SupabaseClient; volv
 
   return (
     <>
-      <div>
-        {abierto === null
-          ? <button className="btn" onClick={volver}>← Inicio</button>
-          : <button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Empresas y personas</button>}
-      </div>
-      <div className="pila">
-        <p className="suave">Configuración</p>
-        <h1>Empresas y personas</h1>
-      </div>
+      {abierto !== null && (
+        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Empresas y personas</button></div>
+      )}
 
       {aviso && <p className="hecho" role="status">{aviso}</p>}
       {error && <p className="error" role="alert">{error}</p>}

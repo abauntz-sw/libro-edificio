@@ -6,7 +6,7 @@
 // También contesta por la función «archivos», para los certificados y las fotos de los partes,
 // y para bajar los documentos del Archivo.
 
-import type { BrowserContext, Page, Route } from '@playwright/test'
+import { type BrowserContext, expect, type Page, type Route } from '@playwright/test'
 import { leerCabeceraJpeg } from '../src/cabecera-jpeg.ts'
 
 export const SUPABASE = 'http://supabase.prueba'
@@ -44,8 +44,15 @@ const USUARIOS: Record<PerfilFalso, { id: string; nombre: string; perfil: Perfil
 /** Una fecha a tantos días de hoy, como 2026-11-23. */
 const aDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10)
 
+/** La ficha del edificio, inventada, con lo que se puede cambiar desde la aplicación. Sin el repositorio. */
+const EDIFICIO = {
+  id: 'e1', nombre: 'Albergue de Ejemplo (ficticio)', tipo: 'alojamiento-colectivo', via: 'Paraje Ficticio, s/n',
+  municipio: 'Villaficticia', provincia: 'Ejemplo', codigo_postal: null, referencia_catastral: null, ano_construccion: 1975,
+  ano_ultima_reforma: 2021, capacidad_personas: 40, propiedad: 'Ayuntamiento de Villaficticia', gestion: 'Asociación Ficticia de Montaña',
+  temporada_apertura: 'abril', temporada_cierre: 'noviembre', notas: null,
+}
+
 const TABLAS: Record<string, unknown[]> = {
-  edificios: [{ id: 'e1', nombre: 'Albergue de Ejemplo (ficticio)' }],
   instalaciones: [
     { id: 'i-incendios', nombre: 'Protección contra incendios', tipo_id: 'contraincendios', estado: 'activa', empresa_id: null },
     { id: 'i-calor', nombre: 'Calefacción y agua caliente', tipo_id: 'calefaccion-acs', estado: 'activa', empresa_id: 'c-calor' },
@@ -54,7 +61,11 @@ const TABLAS: Record<string, unknown[]> = {
     { id: 'calefaccion-acs', nombre: 'Calefacción y agua caliente' }, { id: 'contraincendios', nombre: 'Contraincendios' },
     { id: 'electricidad', nombre: 'Electricidad' },
   ],
-  tipos_documento: [{ id: 'certificado', nombre: 'Certificado' }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' }, { id: 'licencia', nombre: 'Licencia' }],
+  // De serie: sin edificio.
+  tipos_documento: [
+    { id: 'certificado', nombre: 'Certificado', edificio_id: null }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento', edificio_id: null },
+    { id: 'licencia', nombre: 'Licencia', edificio_id: null },
+  ],
   // Una vence en 6 días: sale en los avisos de Inicio. La otra, en 4 meses: solo entre las próximas.
   revisiones: [{
     id: 'r-extintores', instalacion_id: 'i-incendios', descripcion: 'Revisión de extintores y equipos por el titular',
@@ -152,6 +163,10 @@ export class SupabaseFalso {
     { id: 'c-calor', nombre: 'Calor Ficticio SL', tipo: 'empresa', rol: 'mantenedora' },
     { id: 'c-extintores', nombre: 'Extintores Ficticios SL', tipo: 'empresa', rol: 'mantenedora' },
   ]
+  /** Los tipos de documento: los de serie, y los propios que se añadan desde Configuración. */
+  tiposDocumento = [...TABLAS.tipos_documento] as Record<string, unknown>[]
+  /** La ficha del edificio. Se cambia desde Configuración. */
+  edificio: Record<string, unknown> = { ...EDIFICIO }
   /** Lo que devuelve la vista `avisos`. Un test puede vaciarla. */
   avisos: Record<string, unknown>[] = avisosDeEjemplo()
   /** La lista de Configuración › Usuarios. */
@@ -211,6 +226,8 @@ export class SupabaseFalso {
       : tabla === 'avisos' ? this.avisos
       // Instalaciones pide solo las empresas (rol=eq.mantenedora). Usuarios e Inicio, todos.
       : tabla === 'contactos' ? this.contactos.filter(c => !url.searchParams.has('rol') || url.searchParams.get('rol') === `eq.${c.rol}`)
+      : tabla === 'tipos_documento' ? this.tiposDocumento
+      : tabla === 'edificios' ? [this.edificio]
       : tabla && TABLAS[tabla]
     if (tabla === 'partes' && peticion.method() === 'GET') return this.contestarPartes(ruta, url)
     // La pantalla Instalaciones pide además cuántos documentos, partes y revisiones tiene cada una.
@@ -227,6 +244,11 @@ export class SupabaseFalso {
       this.contactos.push(contacto)
       return ruta.fulfill({ status: 201, headers: CORS, json: { id: contacto.id } })
     }
+    // Tipos de documento pide además cuántos documentos tiene cada uno, y los añade, los cambia y los borra.
+    if (tabla === 'tipos_documento' && (peticion.method() !== 'GET' || url.searchParams.get('select')?.includes('(count)'))) {
+      return this.contestarTipos(ruta, url)
+    }
+    if (tabla === 'edificios' && peticion.method() === 'PATCH') return this.cambiarEdificio(ruta)
 
     if (filas && peticion.method() === 'GET') {
       // Con .maybeSingle() la librería pide un solo objeto.
@@ -439,6 +461,52 @@ export class SupabaseFalso {
   }
 
   /**
+   * Los tipos de documento: leerlos con cuántos documentos tiene cada uno, añadirlos, cambiarlos y borrarlos.
+   * Como la base de datos: los de serie no se cambian, no hay dos propios con el mismo nombre, y no se borra uno con documentos.
+   */
+  private async contestarTipos(ruta: Route, url: URL) {
+    const peticion = ruta.request()
+    const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+    const hecho = (status: number, n: number) =>
+      ruta.fulfill({ status, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${n}` }, body: '' })
+    const falla = (code: string, message: string) => ruta.fulfill({ status: 409, headers: CORS, json: { code, message, details: null, hint: null } })
+    const documentos = (tipo: unknown) => this.documentos.filter(d => d.tipo_id === tipo).length
+    const repetido = (nombre: unknown, salvo?: unknown) => this.tiposDocumento.some(t => t.edificio_id === 'e1' && t.nombre === nombre && t.id !== salvo)
+    if (peticion.method() === 'GET') {
+      return ruta.fulfill({ status: 200, headers: CORS, json: this.tiposDocumento.map(t => ({ ...t, documentos: [{ count: documentos(t.id) }] })) })
+    }
+    const fila = peticion.method() === 'DELETE' ? {} : peticion.postDataJSON() as Record<string, unknown>
+    if (peticion.method() === 'POST') {
+      if (repetido(fila.nombre)) return falla('23505', 'duplicate key value violates unique constraint')
+      this.tiposDocumento.push({ id: `t-${this.tiposDocumento.length}`, ...fila })
+      return hecho(201, 1)
+    }
+    // Los de serie no son de ningún edificio: para la administración, como si no estuvieran.
+    const t = this.tiposDocumento.find(x => x.id === id && x.edificio_id !== null)
+    if (peticion.method() === 'PATCH') {
+      if (t && repetido(fila.nombre, t.id)) return falla('23505', 'duplicate key value violates unique constraint')
+      if (t) Object.assign(t, fila)
+      return hecho(204, t ? 1 : 0)
+    }
+    if (t && documentos(t.id) > 0) return falla('23503', 'update or delete on table "tipos_documento" violates foreign key constraint')
+    this.tiposDocumento = this.tiposDocumento.filter(x => x !== t)
+    return hecho(204, t ? 1 : 0)
+  }
+
+  /** La ficha del edificio. Como la base de datos, solo deja cambiar sus datos: ni el identificador ni el repositorio. */
+  private async cambiarEdificio(ruta: Route) {
+    const cambios = ruta.request().postDataJSON() as Record<string, unknown>
+    const ajenas = Object.keys(cambios).filter(campo => campo === 'id' || !(campo in EDIFICIO))
+    if (ajenas.length > 0) {
+      return ruta.fulfill({
+        status: 403, headers: CORS, json: { code: '42501', message: `permission denied for table edificios (${ajenas.join(', ')})`, details: null, hint: null },
+      })
+    }
+    Object.assign(this.edificio, cambios)
+    return ruta.fulfill({ status: 204, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': '*/1' }, body: '' })
+  }
+
+  /**
    * La tabla `documentos`: leer el Archivo o la Papelera (por `eliminado_en`) y cambiar `eliminado_en`.
    * No mira permisos: eso lo decide la base de datos de verdad, y lo comprueba comprobar.mjs.
    */
@@ -517,6 +585,18 @@ export async function abrir(pagina: Page) {
   await pagina.goto('/')
   await pagina.getByRole('heading', { name: 'Inicio' }).waitFor()
 }
+
+/** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
+export async function abrirConfiguracion(pagina: Page, pestana: string) {
+  await abrir(pagina)
+  await pagina.getByRole('button', { name: 'Configuración' }).click()
+  await pestanaDe(pagina, pestana).click()
+  await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** Una pestaña de Configuración. Sus nombres se repiten en las listas: por eso se busca en su grupo. */
+export const pestanaDe = (pagina: Page, pestana: string) =>
+  pagina.getByRole('group', { name: 'Qué configurar' }).getByRole('button', { name: pestana, exact: true })
 
 /** Rellena un parte que cierra la revisión de extintores. */
 export async function rellenarParte(pagina: Page, frase: string) {

@@ -1,7 +1,7 @@
 // Issue #20: la administración da de alta, cambia y borra las revisiones previstas desde la ficha de cada instalación.
 import { expect, type Page, test } from '@playwright/test'
 import { hoyLocal } from '../src/parte.ts'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -13,8 +13,7 @@ test.afterEach(() => {
 
 /** Entra como administración y abre la ficha de una instalación. */
 async function abrirFicha(page: Page, instalacion: string) {
-  await abrir(page)
-  await page.getByRole('button', { name: 'Instalaciones' }).click()
+  await abrirConfiguracion(page, 'Instalaciones')
   await page.getByRole('button', { name: `Editar ${instalacion}` }).click()
   await page.getByRole('heading', { name: 'Revisiones previstas' }).waitFor()
 }

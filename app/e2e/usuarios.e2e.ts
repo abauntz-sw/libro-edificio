@@ -1,6 +1,6 @@
 // Issue #101: la administración invita, cambia y da de baja a las personas desde el móvil.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -13,9 +13,7 @@ test.afterEach(() => {
 const fila = (page: Page, nombre: string) => page.getByRole('list', { name: 'Usuarios' }).getByRole('listitem').filter({ hasText: nombre })
 
 async function entrar(page: Page) {
-  await abrir(page)
-  await page.getByRole('button', { name: 'Usuarios' }).click()
-  await page.getByRole('heading', { name: 'Usuarios' }).waitFor()
+  await abrirConfiguracion(page, 'Usuarios')
 }
 
 test('invita a una guarda nueva, le reenvía la invitación y la da de baja', async ({ page, context }) => {
@@ -81,6 +79,6 @@ test('la guarda no ve los usuarios, y al abrir se apunta su acceso', async ({ pa
   await supabase.instalar(context)
   await abrir(page)
   await expect(page.getByRole('button', { name: 'Registrar parte' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Usuarios' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Configuración' })).toHaveCount(0)
   await expect.poll(() => supabase.accesos).toBeGreaterThan(0)
 })

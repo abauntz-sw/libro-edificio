@@ -20,7 +20,7 @@ const MARCA: Record<Estado, [clase: string, texto: string]> = {
 }
 
 /** Configuración › Usuarios: quién puede entrar y con qué perfil. Solo la ve la administración. */
-export function Usuarios({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
@@ -62,15 +62,9 @@ export function Usuarios({ supabase, volver }: { supabase: SupabaseClient; volve
 
   return (
     <>
-      <div>
-        {abierto === null
-          ? <button className="btn" onClick={volver}>← Inicio</button>
-          : <button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Usuarios</button>}
-      </div>
-      <div className="pila">
-        <p className="suave">Configuración</p>
-        <h1>Usuarios</h1>
-      </div>
+      {abierto !== null && (
+        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Usuarios</button></div>
+      )}
 
       {aviso && <p className="hecho" role="status">{aviso}</p>}
       {error && <p className="error" role="alert">{error}</p>}

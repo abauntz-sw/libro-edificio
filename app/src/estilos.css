@@ -67,6 +67,8 @@ input, select, textarea {
   font: inherit; color: var(--fg); background: var(--sup);
   border: 1px solid var(--linea); border-radius: 4px; padding: 10px; width: 100%;
 }
+/* Un campo bloqueado se ve bloqueado, en toda la aplicación: como el papel de una empresa en uso o un documento ya enviado. */
+input:disabled, select:disabled, textarea:disabled { background: var(--sup2); color: var(--suave); cursor: not-allowed; }
 .btn {
   font: 600 16px/1.2 var(--cuerpo); color: var(--fg); background: var(--sup);
   border: 1px solid var(--linea); border-radius: 4px; padding: 9px 14px; cursor: pointer;

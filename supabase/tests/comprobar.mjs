@@ -383,6 +383,31 @@ await como('admin', async () => {
     'al borrar una revisión, sus partes se quedan, sin el enlace a ella')
 })
 
+console.log('\nEmpresas y personas desde la aplicación')
+// Como la aplicación: sin `returning`.
+const nuevoContacto = nombre => db.query(`insert into public.contactos (edificio_id, tipo, nombre, rol) values ($1, 'empresa', $2, 'mantenedora')`,
+  [edificio, nombre])
+const calor = await id('contactos', 'nombre', 'Calor Ficticio SL')
+const guardaContacto = await id('contactos', 'nombre', 'Guarda de Ejemplo')
+// Cada cuenta prueba con un contacto que sí ve: la empresa, consigo misma.
+for (const [quien, contacto] of [['consulta', calor], ['guarda', guardaContacto], ['calor', calor]]) {
+  await como(quien, async () => {
+    ok(await falla(() => nuevoContacto('Pinturas Ficticias SL')), `${quien} no da de alta empresas ni personas`)
+    ok((await filas(`update public.contactos set telefono = '600 000 000' where id = $1 returning id`, [contacto])).length === 0,
+      `${quien} no cambia empresas ni personas`)
+    ok((await filas('delete from public.contactos where id = $1 returning id', [contacto])).length === 0, `${quien} no borra empresas ni personas`)
+  })
+}
+await como('admin', async () => {
+  await nuevoContacto('Pinturas Ficticias SL')
+  const nuevo = await id('contactos', 'nombre', 'Pinturas Ficticias SL')
+  ok((await filas(`update public.contactos set rol = 'otro', email = 'pinturas@example.com' where id = $1 returning id`, [nuevo])).length === 1,
+    'la administración cambia una empresa')
+  ok((await filas('delete from public.contactos where id = $1 returning id', [nuevo])).length === 1, 'la administración borra una empresa sin uso')
+  ok(await falla(() => db.query('delete from public.contactos where id = $1', [calor])), 'una empresa que mantiene una instalación no se borra')
+  ok(await falla(() => db.query('delete from public.contactos where id = $1', [guardaContacto])), 'un contacto con una cuenta para entrar no se borra')
+})
+
 console.log('\nUsuarios')
 await como('admin', async () => {
   ok(await falla(() => db.query(`update public.usuarios set activo = false where perfil = 'admin'`)), 'no se puede dejar el edificio sin administración')

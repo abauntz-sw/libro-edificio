@@ -103,7 +103,9 @@ test('al borrar una revisión, sus partes se quedan sin el enlace a ella', async
   await expect(page.getByRole('status')).toHaveText('Borrada: Revisión de extintores y equipos por el titular.')
   expect(pregunta).toBe('¿Borrar «Revisión de extintores y equipos por el titular»? Dejará de avisar en Inicio. '
     + 'Su parte se conserva, pero dejará de estar enlazado a esta revisión.')
-  await expect(page.getByText('Todavía no tiene revisiones previstas.')).toBeVisible()
+  // La instalación tiene otra revisión, la anual de la empresa: esa se queda.
+  await expect(revisiones(page, 'Protección contra incendios')).not.toContainText('Revisión de extintores y equipos por el titular')
+  await expect(revisiones(page, 'Protección contra incendios')).toContainText('Revisión anual por empresa mantenedora')
   expect(supabase.revisionesPrevistas.find(r => r.id === 'r-extintores')).toBeUndefined()
   expect(supabase.partes.get('p-extintores')).toMatchObject({ revision_id: null })
 })

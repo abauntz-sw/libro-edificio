@@ -65,6 +65,18 @@ export interface Resumen {
   faltan: { documentos: number; instalaciones: number }
   /** Los nombres de las instalaciones que ve, por orden. A la empresa se le enseñan: son solo las suyas. */
   instalaciones: string[]
+  // Para las cifras de arriba (#125, panel.ts). Pueden faltar en lo guardado en el móvil por una versión anterior:
+  // entonces esas cifras no salen hasta que se lee otra vez.
+  /** Cuántos documentos pide la plantilla en las instalaciones activas o por confirmar. Con `faltan`, cuánto está completo. */
+  esperados?: number
+  /** Cuántas revisiones previstas cuentan: las de las instalaciones que aplican. */
+  revisiones?: number
+  /** Solo la consulta: cuántos documentos hay en el Archivo, sin los de la papelera. */
+  documentos?: number
+  /** Solo una empresa: cuándo caducan los documentos que subió su cuenta. */
+  misDocumentos?: string[]
+  /** Solo una empresa: las fechas de los partes de su empresa, desde el 1 de enero. */
+  misPartes?: string[]
 }
 
 /** Una fila de `partes`, con lo que hace falta para enseñarla. */
@@ -106,28 +118,46 @@ export function esMio(p: FilaParte, acceso: Acceso): boolean {
 
 /** Lee todo lo de Inicio. `dia` es hoy, como 2026-12-09: las próximas revisiones se piden desde ese día. */
 export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia: string): Promise<Resumen> {
-  const [avisos, revisiones, partes, huecos, instalaciones, contactos] = await Promise.all([
+  const empresa = acceso.perfil === 'empresa'
+  const [avisos, revisiones, partes, huecos, instalaciones, contactos, plantilla, documentos, misDocumentos, misPartes] = await Promise.all([
     supabase.from('avisos').select('clase, referencia_id, titulo, fecha, instalacion_id, instalacion').order('fecha'),
-    // Unas cuantas de más: se quitan las de instalaciones que no aplican, y con los días se van pasando.
-    supabase.from('revisiones').select('id, instalacion_id, descripcion, proxima, responsable_id')
-      .gte('proxima', dia).order('proxima').limit(50),
+    // Todas, también las vencidas: para contar cuántas están al día (#125). Un edificio tiene pocas.
+    supabase.from('revisiones').select('id, instalacion_id, descripcion, proxima, responsable_id').order('proxima'),
     supabase.from('partes').select('id, instalacion_id, fecha, tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion')
       .order('fecha', { ascending: false }).order('recibido_en', { ascending: false }).limit(CUANTOS_PARTES),
     supabase.from('huecos').select('instalacion_id'),
-    supabase.from('instalaciones').select('id, nombre, estado').order('nombre'),
+    supabase.from('instalaciones').select('id, nombre, estado, tipo_id').order('nombre'),
     // La guarda, la consulta y la administración ven todas las empresas. Una empresa, solo la suya.
     supabase.from('contactos').select('id, nombre'),
+    // Qué documentos pide cada tipo de instalación: con los que faltan, cuánto está completo.
+    supabase.from('plantilla_documentos').select('tipo_instalacion_id'),
+    // La consulta mira si el edificio está al día: cuántos documentos hay, para saber qué parte está en vigor.
+    acceso.perfil === 'consulta' ? supabase.from('documentos').select('id').is('eliminado_en', null) : null,
+    // Una empresa, lo suyo: lo que subió su cuenta y los partes de su empresa de este año.
+    // No puede leer las demás cuentas de su empresa: solo cuenta lo que subió la suya.
+    empresa ? supabase.from('documentos').select('caduca').eq('subido_por', acceso.id).is('eliminado_en', null) : null,
+    empresa && acceso.contactoId
+      ? supabase.from('partes').select('fecha').eq('empresa_id', acceso.contactoId).gte('fecha', `${dia.slice(0, 4)}-01-01`)
+      : null,
   ])
 
   const filasAvisos = filasDe<{
     clase: Aviso['clase']; referencia_id: string; titulo: string; fecha: string; instalacion_id: string | null; instalacion: string | null
   }>(avisos, 'los avisos')
   const filasRevisiones = filasDe<{
-    id: string; instalacion_id: string; descripcion: string; proxima: string; responsable_id: string | null
+    // Sin fecha, si su periodicidad está por definir: cuenta como prevista, pero no sale entre las próximas.
+    id: string; instalacion_id: string; descripcion: string; proxima: string | null; responsable_id: string | null
   }>(revisiones, 'las revisiones')
   const filasPartes = filasDe<FilaParte>(partes, 'los últimos partes')
   const filasHuecos = filasDe<{ instalacion_id: string }>(huecos, 'qué documentos faltan')
-  const inst = new Map(filasDe<{ id: string; nombre: string; estado: string }>(instalaciones, 'las instalaciones').map(i => [i.id, i]))
+  const inst = new Map(filasDe<{ id: string; nombre: string; estado: string; tipo_id: string }>(instalaciones, 'las instalaciones').map(i => [i.id, i]))
+  // Como en la vista `avisos`: las revisiones de una instalación que no aplica no cuentan.
+  const aplican = filasRevisiones.filter(r => inst.has(r.instalacion_id) && inst.get(r.instalacion_id)?.estado !== 'no-aplica')
+  // Cuántos documentos pide la plantilla a cada tipo de instalación.
+  const pide = new Map<string, number>()
+  for (const p of filasDe<{ tipo_instalacion_id: string }>(plantilla, 'qué documentos pide la plantilla')) {
+    pide.set(p.tipo_instalacion_id, (pide.get(p.tipo_instalacion_id) ?? 0) + 1)
+  }
   const empresas = new Map(filasDe<{ id: string; nombre: string }>(contactos, 'las empresas').map(c => [c.id, c.nombre]))
   const nombre = (id: string) => inst.get(id)?.nombre ?? 'Instalación'
 
@@ -136,9 +166,8 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
       clase: a.clase, id: a.referencia_id, titulo: a.titulo, fecha: a.fecha,
       instalacionId: a.instalacion_id, instalacion: a.instalacion,
     })),
-    proximas: filasRevisiones
-      // Como en la vista `avisos`: las de una instalación que no aplica no cuentan.
-      .filter(r => inst.has(r.instalacion_id) && inst.get(r.instalacion_id)?.estado !== 'no-aplica')
+    proximas: aplican
+      .flatMap(r => (r.proxima !== null && r.proxima >= dia ? [{ ...r, proxima: r.proxima }] : []))
       .map(r => ({
         id: r.id, descripcion: r.descripcion, fecha: r.proxima, instalacionId: r.instalacion_id,
         instalacion: nombre(r.instalacion_id), aCargo: acceso.contactoId !== null && r.responsable_id === acceso.contactoId,
@@ -152,6 +181,16 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
       instalaciones: new Set(filasHuecos.map(h => h.instalacion_id)).size,
     },
     instalaciones: [...inst.values()].map(i => i.nombre),
+    // Como la vista `huecos`: solo las instalaciones activas o por confirmar piden documentos.
+    esperados: [...inst.values()]
+      .filter(i => i.estado === 'activa' || i.estado === 'por-confirmar')
+      .reduce((total, i) => total + (pide.get(i.tipo_id) ?? 0), 0),
+    revisiones: aplican.length,
+    documentos: documentos ? filasDe(documentos, 'los documentos').length : undefined,
+    misDocumentos: misDocumentos
+      ? filasDe<{ caduca: string | null }>(misDocumentos, 'tus documentos').flatMap(d => d.caduca ? [d.caduca] : [])
+      : undefined,
+    misPartes: misPartes ? filasDe<{ fecha: string }>(misPartes, 'tus partes').map(p => p.fecha) : undefined,
   }
 }
 

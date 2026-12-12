@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import type { Acceso } from './acceso.ts'
 import {
   type Agrupar, aPapelera, bajarDocumento, buscar, type Caducidad, caducidad, type Catalogo, type Documento, enGrupo,
-  fechaCorta as fecha, grupos, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
+  fechaCorta as fecha, grupos, guardarPdf, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
   pideAtencion, SIN_RED, textoCaducidad,
 } from './archivo.ts'
 
@@ -208,13 +208,7 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
     setOcupado('bajando')
     setError('')
     try {
-      const archivo = await bajarDocumento(supabase, d.id)
-      const enlace = document.createElement('a')
-      enlace.href = URL.createObjectURL(archivo)
-      enlace.download = /\.pdf$/i.test(d.nombreOriginal) ? d.nombreOriginal : `${d.nombreOriginal}.pdf`
-      enlace.click()
-      // Se suelta un poco después: si se suelta en el acto, algún navegador corta la descarga.
-      setTimeout(() => URL.revokeObjectURL(enlace.href), 10_000)
+      guardarPdf(await bajarDocumento(supabase, d.id), d.nombreOriginal)
     } catch (e) {
       setError((e as Error).message)
     } finally {

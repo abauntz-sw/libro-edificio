@@ -22,14 +22,14 @@ const marcada = (page: Page) => menu(page).locator('[aria-current="page"]')
 
 test('la administración tiene «Registrar parte» al final de la lista y Configuración abajo', async ({ page, context }) => {
   await entrarComo(page, context, 'admin')
-  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Subir', 'Faltan', 'Registrar parte', 'Configuración'])
+  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Partes', 'Subir', 'Faltan', 'Registrar parte', 'Configuración'])
   await expect(menu(page)).toContainText('Albergue de Ejemplo (ficticio)')
   await expect(menu(page).getByRole('button', { name: 'Administración de Ejemplo · Administración' })).toBeVisible()
 })
 
 test('el menú marca dónde se está, y no queda ni «Salir» ni «← Inicio»', async ({ page, context }) => {
   await entrarComo(page, context, 'guarda')
-  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Faltan', 'Registrar parte'])
+  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Partes', 'Faltan', 'Registrar parte'])
   await expect(marcada(page)).toHaveText('Inicio')
 
   await irA(page, 'Faltan')
@@ -102,7 +102,7 @@ test('en el ordenador, el menú se pliega a los iconos y sigue plegado al volver
   await expect(page.getByRole('button', { name: 'Desplegar el menú' })).toHaveAttribute('aria-expanded', 'false')
   expect(await ancho()).toBeLessThan(80)
   // Los nombres no se ven, pero el lector de pantalla los sigue leyendo.
-  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Subir', 'Faltan', 'Registrar parte', 'Configuración'])
+  await expect(opciones(page)).toHaveText(['Inicio', 'Archivo', 'Partes', 'Subir', 'Faltan', 'Registrar parte', 'Configuración'])
 
   await page.reload()
   await page.getByRole('heading', { name: 'Inicio' }).waitFor()

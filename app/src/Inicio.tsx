@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { type Acceso, leerAcceso } from './acceso.ts'
 import { Accion, Acciones, HuecoAcciones } from './Acciones.tsx'
 import { Apartados, Archivo } from './Archivo.tsx'
-import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
+import { almacenIndexedDB, Cola, type Pendiente, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
 import { Menu } from './Menu.tsx'
 import { PANTALLAS, type Pantalla, tituloDe } from './menu.ts'
@@ -69,6 +69,12 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const [parteInicial, setParteInicial] = useState('')
   // «Buscar», en la barra de abajo de Inicio, abre el Archivo con el buscador listo para escribir.
   const [buscarAlEntrar, setBuscarAlEntrar] = useState(false)
+  // «Corregir», en un parte rechazado, lo abre en el formulario (#97). `vezParte` es la clave del formulario:
+  // al cambiar, se vuelve a montar desde cero, aunque ya estuviera abierto.
+  const [correccion, setCorreccion] = useState<Pendiente | null>(null)
+  const [vezParte, setVezParte] = useState(0)
+  // El parte abierto en el formulario. Si la base de datos lo ha rechazado, el aviso de arriba no lo repite.
+  const [parteAbierto, setParteAbierto] = useState('')
   // Cada pantalla se apunta en el historial, para que «atrás» vuelva a la anterior y no cierre la app (#93).
   // Si la pantalla tiene algo que se perdería al salir, deja aquí la pregunta que hay que confirmar.
   const confirmarSalida = useRef<string | null>(null)
@@ -135,6 +141,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       setDocumentoInicial('')
       setParteInicial('')
       setBuscarAlEntrar(false)
+      setCorreccion(null)
       setMenuAbierto(false)
       setPantalla(entrada.pantalla)
     }
@@ -167,7 +174,19 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   /** El formulario de parte con esa instalación elegida, como al escanear su QR. Sin instalación, vacío. */
   function registrarEn(instalacion: string) {
     setDelQR(instalacion)
+    setCorreccion(null)
     ir('parte')
+  }
+
+  /** «Corregir» un parte rechazado: el formulario, con todo lo que llevaba. Si había otro a medias, pregunta antes. */
+  function corregir(p: Pendiente) {
+    const pregunta = confirmarSalida.current
+    if (pregunta && !confirm(pregunta)) return
+    confirmarSalida.current = null
+    setDelQR('')
+    setCorreccion(p)
+    setVezParte(n => n + 1)
+    if (pantalla !== 'parte') ir('parte')
   }
 
   function abrirDocumento(id: string) {
@@ -205,6 +224,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     setDocumentoInicial('')
     setParteInicial('')
     setBuscarAlEntrar(false)
+    setCorreccion(null)
     setPantalla('inicio')
   }
 
@@ -218,6 +238,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     setDocumentoInicial('')
     setParteInicial('')
     setBuscarAlEntrar(false)
+    setCorreccion(null)
     if (p === 'inicio') volverAInicio()
     else if (p === 'parte') registrarEn('')
     else ir(p)
@@ -347,7 +368,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           </button>
-          <span className="barra-titulo">{tituloDe(vista, perfil)}</span>
+          <span className="barra-titulo">{pantalla === 'parte' && correccion ? 'Corregir parte' : tituloDe(vista, perfil)}</span>
         </header>
 
         <HuecoAcciones.Provider value={movil ? hueco : null}>
@@ -355,7 +376,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           {carga.deMemoria && (
             <p className="sin-red" role="status">Sin conexión. Ves los datos de la última vez que hubo red.</p>
           )}
-          <Pendientes cola={cola} authId={authId} recuento={recuento} />
+          <Pendientes cola={cola} authId={authId} recuento={recuento} corregir={registra ? corregir : undefined}
+            enFormulario={pantalla === 'parte' ? parteAbierto : undefined} />
 
           {enInicio && (
             <>
@@ -395,8 +417,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           {pantalla === 'huecos' && <Huecos supabase={supabase} subir={perfil === 'admin' ? () => ir('subir') : undefined} />}
 
           {pantalla === 'parte' && perfil !== 'consulta' && (
-            <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
-              proteger={proteger} />
+            <Parte key={vezParte} supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
+              proteger={proteger} rechazado={correccion ?? undefined} alCorregido={() => setCorreccion(null)} abierto={setParteAbierto} />
           )}
 
           {pantalla === 'subir' && (

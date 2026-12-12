@@ -99,6 +99,10 @@ const parte = (cols, vals, p) => db.query(
 const parteSimple = (inst, tipo, fecha = hoy, rev = null, prox = null) => db.query(
   `insert into public.partes (edificio_id, instalacion_id, fecha, tipo, descripcion, revision_id, proxima_revision)
    values ($1, $2, $3, $4, 'Prueba', $5, $6)`, [edificio, inst, fecha, tipo, rev, prox])
+// Una empresa tiene que decir qué técnico ha hecho el trabajo (#97).
+const parteConTecnico = (inst, tipo, tecnico = 'Técnico de Prueba') => db.query(
+  `insert into public.partes (edificio_id, instalacion_id, fecha, tipo, descripcion, tecnico)
+   values ($1, $2, $3, $4, 'Prueba', $5)`, [edificio, inst, hoy, tipo, tecnico])
 
 console.log('\nCarga')
 ok(await cuenta('select 1 from public.instalaciones') === 6, '6 instalaciones')
@@ -208,12 +212,43 @@ await como('aguas', async () => ok(await cuenta('select 1 from public.instalacio
 
 console.log('\nPartes')
 await como('calor', async () => {
-  await parteSimple(calefaccion, 'preventivo')
+  await parteConTecnico(calefaccion, 'preventivo')
   const p = (await filas(`select autor_rol, autor_id, empresa_id from public.partes where descripcion = 'Prueba'`))[0]
   ok(p.autor_rol === 'tecnico' && p.autor_id && p.empresa_id, 'autor y empresa los pone la base de datos')
-  ok(await falla(() => parteSimple(extintores, 'preventivo')), 'empresa no registra en una instalación ajena')
+  ok(await falla(() => parteConTecnico(extintores, 'preventivo')), 'empresa no registra en una instalación ajena')
 })
-await como('calor', async () => ok(await falla(() => parteSimple(calefaccion, 'comprobacion')), 'empresa no registra comprobaciones'))
+await como('calor', async () => ok(await falla(() => parteConTecnico(calefaccion, 'comprobacion')), 'empresa no registra comprobaciones'))
+// Las empresas comparten código de acceso: su parte dice qué técnico lo ha hecho (#97).
+await como('calor', async () => {
+  let motivo = ''
+  await db.exec('savepoint prueba')
+  try { await parteSimple(calefaccion, 'preventivo') } catch (e) { motivo = e.message }
+  await db.exec('rollback to savepoint prueba')
+  ok(/Falta el nombre del técnico/.test(motivo), 'un parte de empresa sin técnico se rechaza, con un motivo que se entiende')
+  ok(await falla(() => parteConTecnico(calefaccion, 'preventivo', '   ')), 'un técnico en blanco tampoco vale')
+  const ayer = await dia('-1 day')
+  await db.query(`insert into public.partes (edificio_id, instalacion_id, fecha, tipo, descripcion, tecnico, horas, materiales)
+    values ($1, $2, $3, 'correctivo', 'Con todo', 'Técnico de Prueba', 1.5, '{Válvula de purga,Junta}')`, [edificio, calefaccion, ayer])
+  const p = (await filas(`select fecha::text as fecha, tecnico, horas::text as horas, array_to_string(materiales, '|') as materiales
+    from public.partes where descripcion = 'Con todo'`))[0]
+  ok(p.fecha === ayer && p.tecnico === 'Técnico de Prueba' && p.horas === '1.50' && p.materiales === 'Válvula de purga|Junta',
+    'un parte de empresa llega con fecha de ayer, técnico, horas y materiales')
+  ok(await falla(() => db.query(`insert into public.partes (edificio_id, instalacion_id, fecha, tipo, descripcion, tecnico, horas)
+    values ($1, $2, $3, 'correctivo', 'Prueba', 'Técnico de Prueba', -1)`, [edificio, calefaccion, hoy])), 'las horas no pueden ser negativas')
+})
+await como('admin', async () => ok(!await falla(() => parteSimple(extintores, 'preventivo')), 'la administración no necesita poner técnico'))
+await como('guarda', async () => ok(!await falla(() => parteSimple(extintores, 'comprobacion')), 'la guarda no necesita poner técnico'))
+{
+  // Los partes históricos (#81) se cargan sin usuario, y los de empresa pueden no tener técnico.
+  await db.exec('begin')
+  let cargado = true
+  try {
+    await db.query(`insert into public.partes (edificio_id, instalacion_id, fecha, tipo, autor_rol, descripcion)
+      values ($1, $2, $3, 'preventivo', 'tecnico', 'Histórico sin técnico')`, [edificio, calefaccion, await dia('-2 years')])
+  } catch { cargado = false }
+  await db.exec('rollback')
+  ok(cargado, 'un parte histórico de empresa, cargado sin usuario, no necesita técnico')
+}
 await como('guarda', async () => ok(await falla(() => parteSimple(extintores, 'preventivo')), 'guarda no registra preventivos'))
 await como('guarda', async () => {
   await parteSimple(extintores, 'comprobacion', hoy, revGuarda)

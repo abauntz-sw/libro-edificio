@@ -4,7 +4,8 @@ import type { Certificado, FilaParte, Foto } from '../src/parte.ts'
 import { conRecuerdo } from '../src/recuerdo.ts'
 
 const fila = (id: string, fecha = '2026-11-16'): FilaParte => ({
-  id, instalacion_id: 'i1', fecha, tipo: 'comprobacion', descripcion: `Parte ${id}`, revision_id: null, proxima_revision: null,
+  id, instalacion_id: 'i1', fecha, tipo: 'comprobacion', descripcion: `Parte ${id}`, tecnico: null, horas: null, materiales: [],
+  revision_id: null, proxima_revision: null,
   certificado_id: null,
 })
 
@@ -120,6 +121,38 @@ describe('Cola', () => {
     expect(await cola.registrar('ana', fila('p1'))).toEqual({ tipo: 'enviado' })
     expect(s.recibidos).toEqual(['p1'])
     expect(almacen.datos.size).toBe(0)
+  })
+
+  it('sin red, la fecha, el técnico, las horas y los materiales se guardan con el parte y llegan enteros (#97)', async () => {
+    const almacen = almacenEnMemoria()
+    const recibidas: FilaParte[] = []
+    let hayRed = false
+    const cola = new Cola(almacen, async f => {
+      if (!hayRed) return { tipo: 'sin-conexion' }
+      recibidas.push(f)
+      return { tipo: 'enviado' }
+    })
+    const completa = { ...fila('p1', '2026-11-15'), tecnico: 'Técnico de Ejemplo', horas: 1.5, materiales: ['Válvula de purga', 'Junta'] }
+    expect(await cola.registrar('ana', completa)).toEqual({ tipo: 'sin-conexion' })
+    expect(almacen.datos.get('p1')?.fila).toEqual(completa)
+    hayRed = true
+    await cola.reintentar('ana')
+    expect(recibidas).toEqual([completa])
+  })
+
+  it('un parte guardado por una versión anterior, sin los campos nuevos, se envía; si se rechaza, se conserva con el motivo', async () => {
+    const almacen = almacenEnMemoria()
+    // Así lo guardaba la versión anterior: sin técnico, horas ni materiales.
+    const { tecnico: _t, horas: _h, materiales: _m, ...antigua } = fila('p1')
+    await almacen.poner({ id: 'p1', authId: 'ana', fila: antigua as FilaParte, guardado: '2026-11-16T08:00:00.000Z' })
+    const motivo = 'La base de datos no lo acepta: Falta el nombre del técnico que ha hecho el trabajo.'
+    const recibidas: FilaParte[] = []
+    const cola = new Cola(almacen, async f => { recibidas.push(f); return { tipo: 'rechazado', motivo } })
+    await cola.reintentar('ana')
+    expect(recibidas).toEqual([antigua])
+    const { pendientes, rechazados } = await cola.recuento('ana')
+    expect(pendientes).toBe(0)
+    expect(rechazados.map(p => [p.id, p.rechazo, p.fila.descripcion])).toEqual([['p1', motivo, 'Parte p1']])
   })
 
   it('sin red, lo guarda y lo envía al volver la conexión, una sola vez', async () => {

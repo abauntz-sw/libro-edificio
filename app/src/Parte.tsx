@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { type ChangeEvent, useEffect, useState } from 'react'
+import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Acceso } from './acceso.ts'
 import type { Cola } from './cola.ts'
 import { comprimirFoto, MAX_FOTOS } from './fotos.ts'
 import {
-  BORRADOR_VACIO, type Borrador, type Certificado, faltaEnParte, filaParte, type Foto, hoyLocal, type Instalacion,
-  leerCertificado, leerDatosParte, loQueLleva, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses,
-  tiposDe, tituloCertificado,
+  type Borrador, borradorNuevo, type Campo, type Certificado, faltaEnParte, filaParte, type Foto, hoyLocal, type Instalacion,
+  leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe,
+  sumarMeses, tiposDe, tituloCertificado,
 } from './parte.ts'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 
@@ -31,8 +31,31 @@ function Miniatura({ foto }: { foto: Blob }) {
   return url ? <img src={url} alt="" /> : null
 }
 
+/** El técnico que ha hecho el trabajo. Para las empresas es obligatorio, y se dice por qué. */
+function CampoTecnico({ campo, valor, obligatorio = false, cambiar }: {
+  campo: RefObject<HTMLInputElement | null>
+  valor: string
+  obligatorio?: boolean
+  cambiar: (tecnico: string) => void
+}) {
+  return (
+    <div className="pila" style={{ gap: 4 }}>
+      <label className="campo">
+        Técnico que ha hecho el trabajo
+        <input ref={campo} name="tecnico" type="text" autoComplete="name" maxLength={200} required={obligatorio} value={valor}
+          aria-describedby={obligatorio ? 'ayuda-tecnico' : undefined} onChange={e => cambiar(e.target.value)} />
+      </label>
+      {obligatorio && (
+        <p id="ayuda-tecnico" className="suave peq">Obligatorio: tu empresa comparte el acceso, y así consta quién lo ha hecho.</p>
+      )}
+    </div>
+  )
+}
+
 /**
- * Registrar parte: dónde, si cierra una revisión, qué se ha hecho y una frase. Pensado para el móvil.
+ * Registrar parte: el día, dónde, si cierra una revisión, qué se ha hecho y una frase. Pensado para el móvil.
+ * El técnico, las horas y los materiales van después, plegados para que el formulario siga siendo rápido.
+ * Las empresas, que comparten código, tienen el técnico a la vista: para ellas es obligatorio.
  * Todos pueden añadir fotos, que se comprimen en el móvil. La administración y las empresas, además,
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
@@ -50,7 +73,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
   const [deMemoria, setDeMemoria] = useState(false)
   const [errorDatos, setErrorDatos] = useState('')
-  const [b, setB] = useState<Borrador>(BORRADOR_VACIO)
+  const [b, setB] = useState<Borrador>(() => borradorNuevo())
   // El identificador se crea al empezar el parte. Si el envío falla y se repite, es el mismo: no se duplica.
   const [id, setId] = useState(() => crypto.randomUUID())
   const [aviso, setAviso] = useState('')
@@ -80,22 +103,46 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     else setAviso('El código QR es de una instalación que no tienes a tu cargo. Elige una de la lista.')
   }, [datos, qrAplicado, instalacionInicial])
 
+  const hoy = hoyLocal()
+
   // Con algo escrito o adjuntado, «atrás» pregunta antes de salir. La instalación sola no cuenta: la pone el QR.
-  const empezado = Boolean(b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert)
+  const empezado = Boolean(
+    b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert
+    || b.fecha !== hoy || b.tecnico.trim() || b.horas.trim() || b.materiales.trim(),
+  )
   useEffect(() => {
     proteger?.(empezado ? 'El parte no se ha enviado. Si sales, se pierde lo que has escrito. ¿Salir igualmente?' : null)
     return () => proteger?.(null)
   }, [empezado, proteger])
 
-  const hoy = hoyLocal()
   const tipos = tiposDe(acceso.perfil)
   const revs = datos && b.instalacion ? revisionesDe(datos.revisiones, b.instalacion, acceso.perfil, acceso.contactoId) : []
   const revision = revs.find(r => r.id === b.revision)
+  // Un parte con fecha anterior a la última vez que se hizo la revisión no la mueve: la base de datos no la hace retroceder.
+  const mueve = revision !== undefined && mueveRevision(revision, b.fecha)
+  const empresa = acceso.perfil === 'empresa'
+
+  // Los campos que se pueden señalar al enviar. El técnico (salvo para las empresas) y las horas están plegados.
+  const campos: Record<Campo, RefObject<HTMLInputElement | null>> = {
+    fecha: useRef<HTMLInputElement>(null), proxima: useRef<HTMLInputElement>(null),
+    tecnico: useRef<HTMLInputElement>(null), horas: useRef<HTMLInputElement>(null),
+  }
+  const masDatos = useRef<HTMLDetailsElement>(null)
 
   function cambiar(cambios: Partial<Borrador>) {
+    for (const campo of Object.values(campos)) campo.current?.setCustomValidity('')
     setB(previo => ({ ...previo, ...cambios }))
     setAviso('')
     setEnviado('')
+  }
+
+  /** Señala el campo que está mal: lo despliega si está plegado, lo marca y le pasa el foco. */
+  function senalar(campo: Campo, motivo: string) {
+    const elemento = campos[campo].current
+    if (!elemento) return
+    if (masDatos.current?.contains(elemento)) masDatos.current.open = true
+    elemento.setCustomValidity(motivo)
+    elemento.reportValidity()
   }
 
   async function elegirCertificado(e: ChangeEvent<HTMLInputElement>) {
@@ -132,16 +179,21 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   }
 
   async function enviar() {
-    const falta = faltaEnParte(b, revision, hoy)
-    if (falta) { setAviso(falta); return }
+    const falta = faltaEnParte(b, revision, hoy, acceso.perfil)
+    if (falta) {
+      setAviso(falta.motivo)
+      if (falta.campo) senalar(falta.campo, falta.motivo)
+      return
+    }
     if (preparando > 0) { setAviso('Espera un momento: se están preparando las fotos.'); return }
     if (cert?.error) { setAviso(`${cert.error} Quita el certificado o elige otro.`); return }
     const instalacion = datos?.instalaciones.find(i => i.id === b.instalacion)?.nombre ?? ''
+    // El certificado lleva la fecha del parte: es el día en que se hizo el trabajo.
     const certificado: Certificado | undefined = cert?.copia && b.tipo
-      ? { id: cert.id, archivo: cert.copia, nombre: cert.nombre, titulo: tituloCertificado(b.tipo, instalacion), fecha: hoy, instalacion: b.instalacion }
+      ? { id: cert.id, archivo: cert.copia, nombre: cert.nombre, titulo: tituloCertificado(b.tipo, instalacion), fecha: b.fecha, instalacion: b.instalacion }
       : undefined
     setEnviando(true)
-    const resultado = await cola.registrar(authId, filaParte(id, b, revision, hoy, certificado?.id ?? null), certificado, fotos)
+    const resultado = await cola.registrar(authId, filaParte(id, b, revision, certificado?.id ?? null), certificado, fotos)
     setEnviando(false)
     // Rechazado: se queda en el formulario para corregirlo. Con el mismo identificador, no se duplica.
     if (resultado.tipo === 'rechazado') { setAviso(resultado.motivo); return }
@@ -150,11 +202,12 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
       setEnviado(`Sin cobertura. El parte queda guardado en este móvil${lleva && `, con ${lleva},`} y se enviará solo cuando vuelva la conexión.`)
     } else {
       const enviadoCon = lleva && !resultado.aviso ? `Parte enviado, con ${lleva}.` : 'Parte enviado.'
-      setEnviado(revision ? `${enviadoCon} La revisión «${revision.descripcion}» queda hecha hoy.` : enviadoCon)
+      const cuando = b.fecha === hoy ? 'hoy' : `el ${fecha(b.fecha)}`
+      setEnviado(revision && mueve ? `${enviadoCon} La revisión «${revision.descripcion}» queda hecha ${cuando}.` : enviadoCon)
       // El parte ha llegado, pero alguna foto no. Se dice aquí, y también queda en Inicio.
       if (resultado.aviso) setAviso(resultado.aviso)
     }
-    setB(BORRADOR_VACIO)
+    setB(borradorNuevo())
     setCert(null)
     setFotos([])
     setId(crypto.randomUUID())
@@ -177,6 +230,12 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
 
       {datos && (
         <>
+          <label className="campo">
+            Fecha
+            <input ref={campos.fecha} name="fecha" type="date" required max={hoy} value={b.fecha}
+              onChange={e => cambiar({ fecha: e.target.value })} />
+          </label>
+
           <section className="pila">
             <h2>¿Dónde?</h2>
             {datos.instalaciones.length === 0 && <p className="suave">No tienes ninguna instalación a tu cargo.</p>}
@@ -203,12 +262,17 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
                   No, es otra intervención
                 </button>
               </div>
-              {revision && revision.periodicidad_meses !== null && (
-                <p className="suave peq">La próxima revisión pasará al {fecha(sumarMeses(hoy, revision.periodicidad_meses))}.</p>
+              {revision && !mueve && revision.ultima && (
+                <p className="suave peq">
+                  Esta revisión ya consta hecha el {fecha(revision.ultima)}. Con un parte de un día anterior, no cambia.
+                </p>
               )}
-              {revision && revision.periodicidad_meses === null && (
+              {revision && mueve && revision.periodicidad_meses !== null && (
+                <p className="suave peq">La próxima revisión pasará al {fecha(sumarMeses(b.fecha, revision.periodicidad_meses))}.</p>
+              )}
+              {revision && mueve && revision.periodicidad_meses === null && (
                 <label className="campo">Próxima fecha de esta revisión
-                  <input type="date" min={hoy} value={b.proxima} onChange={e => cambiar({ proxima: e.target.value })} />
+                  <input ref={campos.proxima} type="date" min={hoy} value={b.proxima} onChange={e => cambiar({ proxima: e.target.value })} />
                 </label>
               )}
             </section>
@@ -226,6 +290,31 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
           <label className="campo">Cuéntalo en una frase
             <textarea value={b.descripcion} onChange={e => cambiar({ descripcion: e.target.value })} />
           </label>
+
+          {/* Las empresas comparten código: el técnico, a la vista y obligatorio. Para los demás, plegado con lo opcional. */}
+          {empresa && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} obligatorio cambiar={tecnico => cambiar({ tecnico })} />}
+          <details ref={masDatos} className="mas-datos">
+            <summary>{empresa ? 'Horas y materiales' : 'Técnico, horas y materiales'}</summary>
+            <div className="pila">
+              {!empresa && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} cambiar={tecnico => cambiar({ tecnico })} />}
+              <div className="pila" style={{ gap: 4 }}>
+                <label className="campo">
+                  Horas
+                  <input ref={campos.horas} name="horas" type="text" inputMode="decimal" autoComplete="off" maxLength={8}
+                    value={b.horas} aria-describedby="ayuda-horas" onChange={e => cambiar({ horas: e.target.value })} />
+                </label>
+                <p id="ayuda-horas" className="suave peq">Por ejemplo, 1,5.</p>
+              </div>
+              <div className="pila" style={{ gap: 4 }}>
+                <label className="campo">
+                  Materiales
+                  <textarea name="materiales" value={b.materiales} aria-describedby="ayuda-materiales"
+                    onChange={e => cambiar({ materiales: e.target.value })} />
+                </label>
+                <p id="ayuda-materiales" className="suave peq">Uno por línea.</p>
+              </div>
+            </div>
+          </details>
 
           <div className="pila" style={{ gap: 4 }}>
             <div className="fila">

@@ -79,17 +79,23 @@ La vista respeta los permisos: una empresa solo ve los huecos de su instalación
 
 Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la administración, la guarda y las empresas. La consulta no.
 
-1. **¿Dónde?** Las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya.
-2. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
-   - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima. La calcula la base de datos al guardar el parte.
-   - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy.
-3. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
-4. **Una frase**.
-5. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.
-6. **Añadir certificado**, si se quiere. Solo para la administración y las empresas: la guarda no archiva documentos. Un PDF de hasta 25 MB.
-7. **Enviar parte**.
+1. **La fecha**, arriba. Empieza siendo hoy, en la hora del aparato, y se puede cambiar a un día anterior, no a uno futuro. La base de datos tampoco admite una fecha futura.
+2. **¿Dónde?** Las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya.
+3. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
+   - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
+   - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.
+   - Si la revisión ya consta hecha después de la fecha del parte, la pantalla lo dice: un parte de antes no la mueve, porque una revisión no va hacia atrás.
+4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
+5. **Una frase**.
+6. **Técnico, horas y materiales**, plegados para que el formulario siga siendo corto: se abren al tocarlos. Las horas admiten coma («1,5»), y los materiales van uno por línea.
+   - **Las empresas tienen el técnico a la vista, y es obligatorio.** Comparten código de acceso, y sin el nombre no se sabe quién hizo el parte. La base de datos tampoco lo admite sin técnico, pero solo a quien entra como empresa: los partes históricos, que se cargan sin usuario, no lo necesitan.
+7. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.
+8. **Añadir certificado**, si se quiere. Solo para la administración y las empresas: la guarda no archiva documentos. Un PDF de hasta 25 MB.
+9. **Enviar parte**.
 
-El parte se guarda en la tabla `partes`, con la fecha de hoy del aparato. La base de datos pone el edificio, el autor y la empresa, y vuelve a comprobar que ese perfil pueda registrarlo.
+Si falta algo o algo está mal (la fecha, el técnico o las horas), la pantalla lo dice y lleva a ese campo. Si estaba plegado, lo despliega.
+
+El parte se guarda en la tabla `partes`, con la fecha elegida. El certificado, si lo lleva, se archiva con esa misma fecha. La base de datos pone el edificio, el autor y la empresa, y vuelve a comprobar que ese perfil pueda registrarlo.
 
 El identificador del parte se crea en el móvil al empezarlo. Si el envío falla y se repite, la base de datos ve que ya lo tiene y no lo duplica.
 
@@ -168,6 +174,7 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 3. **Se reintenta solo** al abrir la aplicación, al volver la conexión y al volver a la pestaña. No se depende de que el navegador envíe en segundo plano, porque Safari, en iPhone, no lo hace.
 4. **Nunca se duplica.** El identificador del parte lo crea el móvil, y la base de datos ignora uno que ya tiene. Da igual si la respuesta se perdió por el camino.
 5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo descarta.
+   Un parte que guardó en el móvil una versión anterior de la app no lleva técnico, horas ni materiales. Se envía igual, y si es de una empresa, la base de datos lo rechaza por falta de técnico: se conserva con ese motivo.
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
 
@@ -205,7 +212,7 @@ Abre la dirección que aparece, normalmente `http://localhost:5173`.
 
 ### Tests de extremo a extremo
 
-Están en `e2e/`. Comprueban, cortando y devolviendo la red, que un parte llega al reconectar y no se duplica, también con su certificado. No usan ningún proyecto de Supabase: `e2e/supabase-falso.ts` contesta por él con datos ficticios.
+Están en `e2e/`. Comprueban, cortando y devolviendo la red, que un parte llega al reconectar y no se duplica, también con su certificado, y que llega con su fecha, su técnico, sus horas y sus materiales. No usan ningún proyecto de Supabase: `e2e/supabase-falso.ts` contesta por él con datos ficticios.
 
 La primera vez hay que descargar el navegador: `npx playwright install chromium`. En Windows también sirve Edge, sin descargar nada: `PLAYWRIGHT_CANAL=msedge npm run e2e` (en PowerShell, `$env:PLAYWRIGHT_CANAL='msedge'; npm run e2e`).
 

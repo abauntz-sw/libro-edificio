@@ -229,6 +229,11 @@ legend { padding: 0; margin-bottom: 4px; }
 .btn.izq { text-align: left; }
 .btn[aria-pressed="true"] { border-color: var(--pino); box-shadow: inset 0 0 0 1px var(--pino); font-weight: 700; }
 textarea { min-height: 96px; resize: vertical; }
+/* Lo opcional del parte, plegado para que el formulario siga siendo corto. Conserva el triángulo del navegador. */
+.mas-datos { background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; }
+.mas-datos > summary { padding: 12px 14px; font-weight: 600; cursor: pointer; }
+.mas-datos[open] > summary { border-bottom: 1px solid var(--linea); }
+.mas-datos > .pila { padding: 14px; }
 /* Las fotos de un parte: miniaturas cuadradas, cada una con su botón para quitarla. */
 .fotos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .fotos li { display: grid; gap: 4px; justify-items: center; }

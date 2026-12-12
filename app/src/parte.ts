@@ -50,6 +50,8 @@ export interface Revision {
   periodicidad_meses: number | null
   responsable_id: string | null
   proxima: string | null
+  /** La última vez que se hizo. Puede faltar en lo que guardó en el móvil una versión anterior. */
+  ultima?: string | null
 }
 
 /**
@@ -83,15 +85,50 @@ export function sumarMeses(fecha: string, meses: number): string {
 
 /** Lo que la persona ha rellenado. */
 export interface Borrador {
+  /** El día del trabajo. Empieza siendo hoy (ver `borradorNuevo`). */
+  fecha: string
   instalacion: string
   revision: string
   tipo: TipoParte | ''
   descripcion: string
   /** Solo para una revisión sin periodicidad: la persona dice cuándo toca la siguiente. */
   proxima: string
+  /** Quién ha hecho el trabajo. Las empresas comparten código (#18): para ellas es obligatorio. */
+  tecnico: string
+  /** Tal como se escriben, con coma o con punto: «1,5». */
+  horas: string
+  /** Uno por línea. */
+  materiales: string
 }
 
-export const BORRADOR_VACIO: Borrador = { instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '' }
+/** Un parte nuevo: con la fecha de hoy y nada más. */
+export function borradorNuevo(hoy = hoyLocal()): Borrador {
+  return { fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', tecnico: '', horas: '', materiales: '' }
+}
+
+/**
+ * Si el parte mueve la revisión que cierra. Uno con fecha anterior a la última vez que se hizo, no:
+ * la base de datos no deja que una revisión vaya hacia atrás (`actualizar_revision`).
+ */
+export const mueveRevision = (r: Revision, fecha: string) => !r.ultima || fecha >= r.ultima
+
+/**
+ * Las horas escritas («1,5», «2», «0.75») como número, con dos decimales como en la base de datos.
+ * `null` si no se han escrito; `NaN` si no son un número de horas válido.
+ */
+export function leerHoras(texto: string): number | null {
+  const t = texto.trim().replace(',', '.')
+  if (t === '') return null
+  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(t)) return Number.NaN
+  const horas = Math.round(Number(t) * 100) / 100
+  // La columna es numeric(6, 2): hasta 9999,99.
+  return horas < 10_000 ? horas : Number.NaN
+}
+
+/** Los materiales, uno por línea, sin líneas vacías ni espacios de más. */
+export function leerMateriales(texto: string): string[] {
+  return texto.split('\n').map(m => m.trim()).filter(Boolean)
+}
 
 /**
  * La instalación que trae el enlace de un código QR (`?instalacion=<id>`), o '' si no trae ninguna (tarea 2.2).
@@ -101,26 +138,52 @@ export function instalacionDelEnlace(busqueda: string): string {
   return new URLSearchParams(busqueda).get('instalacion')?.trim() ?? ''
 }
 
-/** Dice qué falta para poder enviar, o `undefined` si el parte está listo. */
-export function faltaEnParte(b: Borrador, revision: Revision | undefined, hoy: string): string | undefined {
-  if (!b.instalacion || !b.tipo || !b.descripcion.trim()) return 'Elige dónde y qué has hecho, y cuéntalo en una frase.'
-  if (revision && revision.periodicidad_meses === null && !(b.proxima > hoy)) {
-    return 'Indica una próxima fecha posterior a hoy para esta revisión.'
+/** Un campo del formulario que se puede señalar como mal rellenado. */
+export type Campo = 'fecha' | 'proxima' | 'tecnico' | 'horas'
+
+/** Lo que falta para poder enviar, y en qué campo, si es uno concreto. */
+export interface Falta {
+  motivo: string
+  campo?: Campo
+}
+
+/**
+ * Dice qué falta para poder enviar, o `undefined` si el parte está listo. Mira los campos en el orden
+ * del formulario, para señalar el primero que está mal.
+ */
+export function faltaEnParte(b: Borrador, revision: Revision | undefined, hoy: string, perfil: Perfil): Falta | undefined {
+  const { fecha } = b
+  // Vacía mientras se escribe a medias, o si se borra: no se pone hoy por su cuenta, se avisa.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { motivo: 'Elige el día en que se hizo el trabajo.', campo: 'fecha' }
+  // La base de datos tampoco lo admite (#95). Aquí se dice antes y sin gastar el envío.
+  if (fecha > hoy) return { motivo: 'La fecha no puede ser posterior a hoy.', campo: 'fecha' }
+  if (!b.instalacion || !b.tipo || !b.descripcion.trim()) return { motivo: 'Elige dónde y qué has hecho, y cuéntalo en una frase.' }
+  // La próxima fecha sigue siendo posterior a hoy, aunque el parte sea de otro día. Si el parte no mueve
+  // la revisión, no se pide: la base de datos no la usaría.
+  if (revision && revision.periodicidad_meses === null && mueveRevision(revision, fecha) && !(b.proxima > hoy)) {
+    return { motivo: 'Indica una próxima fecha posterior a hoy para esta revisión.', campo: 'proxima' }
   }
+  if (perfil === 'empresa' && !b.tecnico.trim()) return { motivo: 'Escribe el nombre del técnico que ha hecho el trabajo.', campo: 'tecnico' }
+  if (Number.isNaN(leerHoras(b.horas))) return { motivo: 'Escribe las horas como un número, por ejemplo 1,5.', campo: 'horas' }
   return undefined
 }
 
 /** La fila que se inserta. El identificador lo crea el móvil, así reenviar el parte no lo duplica. */
-export function filaParte(id: string, b: Borrador, revision: Revision | undefined, hoy: string, certificadoId: string | null = null) {
+export function filaParte(id: string, b: Borrador, revision: Revision | undefined, certificadoId: string | null = null) {
+  const { fecha } = b
   return {
     id,
     instalacion_id: b.instalacion,
-    fecha: hoy,
+    fecha,
     tipo: b.tipo,
     descripcion: b.descripcion.trim(),
+    tecnico: b.tecnico.trim() || null,
+    horas: leerHoras(b.horas),
+    materiales: leerMateriales(b.materiales),
     revision_id: revision?.id ?? null,
-    // La próxima fecha solo se manda si la revisión no tiene periodicidad. Si la tiene, la calcula la base de datos.
-    proxima_revision: revision && revision.periodicidad_meses === null ? b.proxima : null,
+    // La próxima fecha solo se manda si la revisión no tiene periodicidad y el parte la mueve.
+    // Si la tiene, la calcula la base de datos.
+    proxima_revision: revision && revision.periodicidad_meses === null && mueveRevision(revision, fecha) ? b.proxima : null,
     certificado_id: certificadoId,
   }
 }
@@ -244,14 +307,17 @@ export type Llegada = { que: 'certificado' } | { que: 'parte' } | { que: 'foto';
 export async function leerDatosParte(supabase: SupabaseClient): Promise<{ instalaciones: Instalacion[]; revisiones: Revision[] }> {
   const [instalaciones, revisiones] = await Promise.all([
     supabase.from('instalaciones').select('id, nombre').neq('estado', 'no-aplica').order('nombre'),
-    supabase.from('revisiones').select('id, instalacion_id, descripcion, periodicidad_meses, responsable_id, proxima').order('proxima'),
+    supabase.from('revisiones').select('id, instalacion_id, descripcion, periodicidad_meses, responsable_id, proxima, ultima').order('proxima'),
   ])
   if (instalaciones.error) throw new Error(`No se pudieron leer las instalaciones: ${instalaciones.error.message}`)
   if (revisiones.error) throw new Error(`No se pudieron leer las revisiones: ${revisiones.error.message}`)
   return { instalaciones: instalaciones.data, revisiones: revisiones.data }
 }
 
-/** La fila que se inserta en `partes`. */
+/**
+ * La fila que se inserta en `partes`. Un parte que guardó en el móvil una versión anterior puede no traer
+ * técnico, horas ni materiales: se envía igual, y la base de datos les pone su valor por defecto.
+ */
 export type FilaParte = ReturnType<typeof filaParte>
 
 /**

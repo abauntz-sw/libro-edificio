@@ -2,9 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { medidas } from '../src/fotos.ts'
 import {
-  BORRADOR_VACIO, type Borrador, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
-  formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, loQueLleva, puedeAdjuntarCertificado, type Revision,
-  revisionesDe, sumarMeses, tiposDe, tituloCertificado,
+  type Borrador, borradorNuevo, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
+  formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, leerHoras, leerMateriales, loQueLleva,
+  mueveRevision, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
 const guarda = 'c-guarda'
@@ -17,7 +17,8 @@ const revisiones: Revision[] = [
 const conPeriodo = revisiones[0]
 const sinPeriodo = revisiones[2]
 const hoy = '2026-11-16'
-const listo: Borrador = { ...BORRADOR_VACIO, instalacion: 'extintores', tipo: 'comprobacion', descripcion: 'Todo en orden' }
+const ayer = '2026-11-15'
+const listo: Borrador = { ...borradorNuevo(hoy), instalacion: 'extintores', tipo: 'comprobacion', descripcion: 'Todo en orden' }
 
 describe('tiposDe', () => {
   it('la guarda solo comprueba o avisa de una incidencia', () => {
@@ -61,39 +62,114 @@ describe('hoyLocal', () => {
   })
 })
 
+describe('borradorNuevo', () => {
+  it('empieza con la fecha de hoy y nada más', () => {
+    expect(borradorNuevo(hoy)).toEqual({
+      fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', tecnico: '', horas: '', materiales: '',
+    })
+  })
+})
+
+describe('leerHoras', () => {
+  it('vacío es que no se han escrito', () => {
+    expect(leerHoras('')).toBeNull()
+    expect(leerHoras('   ')).toBeNull()
+  })
+  it('admite la coma y el punto, y deja dos decimales como la base de datos', () => {
+    expect(leerHoras('1,5')).toBe(1.5)
+    expect(leerHoras(' 2 ')).toBe(2)
+    expect(leerHoras('0.75')).toBe(0.75)
+    expect(leerHoras(',5')).toBe(0.5)
+    expect(leerHoras('0,333')).toBe(0.33)
+    expect(leerHoras('9999,99')).toBe(9999.99)
+  })
+  it('lo que no es un número de horas no vale', () => {
+    for (const mal of ['abc', '-1', '1,5 h', '1,2,3', '1e3', '10000']) expect(leerHoras(mal), mal).toBeNaN()
+  })
+})
+
+describe('leerMateriales', () => {
+  it('uno por línea, sin líneas vacías ni espacios de más', () => {
+    expect(leerMateriales('Válvula de purga\n\n  Junta de goma  \n')).toEqual(['Válvula de purga', 'Junta de goma'])
+    expect(leerMateriales('')).toEqual([])
+  })
+})
+
+describe('mueveRevision', () => {
+  const hecha = { ...conPeriodo, ultima: '2026-11-10' }
+  it('una revisión que nunca se ha hecho la mueve cualquier parte', () => {
+    expect(mueveRevision(conPeriodo, '2020-01-01')).toBe(true)
+  })
+  it('un parte del mismo día o posterior la mueve; uno anterior, no', () => {
+    expect(mueveRevision(hecha, '2026-11-10')).toBe(true)
+    expect(mueveRevision(hecha, hoy)).toBe(true)
+    expect(mueveRevision(hecha, '2026-11-09')).toBe(false)
+  })
+})
+
 describe('faltaEnParte', () => {
   it('pide dónde, qué y una frase', () => {
-    expect(faltaEnParte(BORRADOR_VACIO, undefined, hoy)).toMatch(/Elige dónde/)
-    expect(faltaEnParte({ ...listo, descripcion: '   ' }, undefined, hoy)).toMatch(/Elige dónde/)
+    expect(faltaEnParte(borradorNuevo(hoy), undefined, hoy, 'guarda')).toEqual({ motivo: expect.stringMatching(/Elige dónde/) })
+    expect(faltaEnParte({ ...listo, descripcion: '   ' }, undefined, hoy, 'guarda')?.motivo).toMatch(/Elige dónde/)
   })
   it('un parte completo está listo', () => {
-    expect(faltaEnParte(listo, conPeriodo, hoy)).toBeUndefined()
+    expect(faltaEnParte(listo, conPeriodo, hoy, 'guarda')).toBeUndefined()
+    expect(faltaEnParte({ ...listo, fecha: ayer }, conPeriodo, hoy, 'guarda')).toBeUndefined()
+  })
+  it('la fecha es obligatoria y no puede ser posterior a hoy', () => {
+    expect(faltaEnParte({ ...listo, fecha: '' }, undefined, hoy, 'guarda')).toEqual({ motivo: expect.stringMatching(/Elige el día/), campo: 'fecha' })
+    expect(faltaEnParte({ ...listo, fecha: '2026-11-17' }, undefined, hoy, 'guarda')).toEqual({ motivo: expect.stringMatching(/posterior a hoy/), campo: 'fecha' })
   })
   it('una revisión sin periodicidad pide una próxima fecha posterior a hoy', () => {
-    expect(faltaEnParte(listo, sinPeriodo, hoy)).toMatch(/próxima fecha/)
-    expect(faltaEnParte({ ...listo, proxima: hoy }, sinPeriodo, hoy)).toMatch(/próxima fecha/)
-    expect(faltaEnParte({ ...listo, proxima: '2027-05-01' }, sinPeriodo, hoy)).toBeUndefined()
+    expect(faltaEnParte(listo, sinPeriodo, hoy, 'admin')).toEqual({ motivo: expect.stringMatching(/próxima fecha/), campo: 'proxima' })
+    expect(faltaEnParte({ ...listo, proxima: hoy }, sinPeriodo, hoy, 'admin')?.campo).toBe('proxima')
+    expect(faltaEnParte({ ...listo, proxima: '2027-05-01' }, sinPeriodo, hoy, 'admin')).toBeUndefined()
+  })
+  it('aunque el parte sea de ayer, la próxima fecha tiene que ser posterior a hoy', () => {
+    expect(faltaEnParte({ ...listo, fecha: ayer, proxima: hoy }, sinPeriodo, hoy, 'admin')?.campo).toBe('proxima')
+  })
+  it('si el parte no mueve la revisión, no pide la próxima fecha: no se usaría', () => {
+    expect(faltaEnParte({ ...listo, fecha: ayer }, { ...sinPeriodo, ultima: hoy }, hoy, 'admin')).toBeUndefined()
+  })
+  it('una empresa tiene que poner el técnico; los demás, no', () => {
+    expect(faltaEnParte(listo, undefined, hoy, 'empresa')).toEqual({ motivo: expect.stringMatching(/técnico/), campo: 'tecnico' })
+    expect(faltaEnParte({ ...listo, tecnico: '   ' }, undefined, hoy, 'empresa')?.campo).toBe('tecnico')
+    expect(faltaEnParte({ ...listo, tecnico: 'Técnico de Ejemplo' }, undefined, hoy, 'empresa')).toBeUndefined()
+    expect(faltaEnParte(listo, undefined, hoy, 'admin')).toBeUndefined()
+  })
+  it('las horas, si se escriben, tienen que ser un número', () => {
+    expect(faltaEnParte({ ...listo, horas: 'dos' }, undefined, hoy, 'guarda')).toEqual({ motivo: expect.stringMatching(/1,5/), campo: 'horas' })
+    expect(faltaEnParte({ ...listo, horas: '2,5' }, undefined, hoy, 'guarda')).toBeUndefined()
   })
 })
 
 describe('filaParte', () => {
-  it('lleva el identificador del móvil, la fecha de hoy y la descripción sin espacios de más', () => {
-    const fila = filaParte('id-1', { ...listo, descripcion: '  Todo en orden ' }, undefined, hoy)
+  it('lleva el identificador del móvil, la fecha y la descripción sin espacios de más', () => {
+    const fila = filaParte('id-1', { ...listo, descripcion: '  Todo en orden ' }, undefined)
     expect(fila).toEqual({
       id: 'id-1', instalacion_id: 'extintores', fecha: hoy, tipo: 'comprobacion', descripcion: 'Todo en orden',
-      revision_id: null, proxima_revision: null, certificado_id: null,
+      tecnico: null, horas: null, materiales: [], revision_id: null, proxima_revision: null, certificado_id: null,
     })
   })
+  it('lleva la fecha elegida, el técnico, las horas y los materiales', () => {
+    const fila = filaParte('id-1', {
+      ...listo, fecha: ayer, tecnico: '  Técnico de Ejemplo ', horas: '1,5', materiales: 'Válvula de purga\nJunta de goma',
+    }, undefined)
+    expect(fila).toMatchObject({ fecha: ayer, tecnico: 'Técnico de Ejemplo', horas: 1.5, materiales: ['Válvula de purga', 'Junta de goma'] })
+  })
   it('apunta el certificado, si lo lleva', () => {
-    expect(filaParte('id-1', listo, undefined, hoy, 'c1').certificado_id).toBe('c1')
+    expect(filaParte('id-1', listo, undefined, 'c1').certificado_id).toBe('c1')
   })
   it('con periodicidad no manda la próxima fecha: la calcula la base de datos', () => {
-    const fila = filaParte('id-1', { ...listo, revision: 'r1', proxima: '2030-01-01' }, conPeriodo, hoy)
+    const fila = filaParte('id-1', { ...listo, revision: 'r1', proxima: '2030-01-01' }, conPeriodo)
     expect(fila.revision_id).toBe('r1')
     expect(fila.proxima_revision).toBeNull()
   })
   it('sin periodicidad manda la próxima fecha que ha puesto la persona', () => {
-    expect(filaParte('id-1', { ...listo, proxima: '2027-05-01' }, sinPeriodo, hoy).proxima_revision).toBe('2027-05-01')
+    expect(filaParte('id-1', { ...listo, proxima: '2027-05-01' }, sinPeriodo).proxima_revision).toBe('2027-05-01')
+  })
+  it('si el parte no mueve la revisión, no manda la próxima fecha', () => {
+    expect(filaParte('id-1', { ...listo, fecha: ayer, proxima: '2027-05-01' }, { ...sinPeriodo, ultima: hoy }).proxima_revision).toBeNull()
   })
 })
 
@@ -200,7 +276,7 @@ function supabaseDeMentira(errorCertificado?: object, errores: Record<string, ob
 }
 
 describe('enviarParte', () => {
-  const fila = filaParte('p1', listo, undefined, hoy, 'c1')
+  const fila = filaParte('p1', listo, undefined, 'c1')
   it('envía primero el certificado y después el parte', async () => {
     const { supabase, llegadas } = supabaseDeMentira()
     expect(await enviarParte(supabase, fila, certificado)).toEqual({ tipo: 'enviado' })
@@ -213,7 +289,7 @@ describe('enviarParte', () => {
   })
   it('sin certificado, solo el parte', async () => {
     const { supabase, llegadas } = supabaseDeMentira()
-    await enviarParte(supabase, filaParte('p2', listo, undefined, hoy))
+    await enviarParte(supabase, filaParte('p2', listo, undefined))
     expect(llegadas).toEqual(['parte p2'])
   })
 
@@ -230,7 +306,7 @@ describe('enviarParte', () => {
   it('si se corta la red en una foto, para ahí: las que faltan van en el siguiente intento', async () => {
     const { supabase, llegadas } = supabaseDeMentira(undefined, { f1: errorFuncion(503) })
     const avisos: Llegada[] = []
-    const r = await enviarParte(supabase, filaParte('p2', listo, undefined, hoy), undefined, [foto('f1'), foto('f2')], async l => { avisos.push(l) })
+    const r = await enviarParte(supabase, filaParte('p2', listo, undefined), undefined, [foto('f1'), foto('f2')], async l => { avisos.push(l) })
     expect(r).toEqual({ tipo: 'sin-conexion' })
     expect(llegadas).toEqual(['parte p2', 'foto f1 de p2'])
     expect(avisos).toEqual([{ que: 'parte' }])
@@ -238,7 +314,7 @@ describe('enviarParte', () => {
   it('si se rechaza una foto, el parte cuenta como enviado, con un aviso, y siguen las demás', async () => {
     const plazo = errorFuncion(403, { error: 'Ese parte se recibió hace más de 7 días y ya no admite fotos.' })
     const { supabase, llegadas } = supabaseDeMentira(undefined, { f1: plazo })
-    const r = await enviarParte(supabase, filaParte('p2', listo, undefined, hoy), undefined, [foto('f1'), foto('f2')])
+    const r = await enviarParte(supabase, filaParte('p2', listo, undefined), undefined, [foto('f1'), foto('f2')])
     expect(r).toEqual({
       tipo: 'enviado',
       aviso: 'El parte ha llegado, pero una foto no se ha podido añadir: Ese parte se recibió hace más de 7 días y ya no admite fotos.',
@@ -249,7 +325,7 @@ describe('enviarParte', () => {
     // Cada foto tiene su propia respuesta: una respuesta solo se puede leer una vez.
     const plazo = () => errorFuncion(403, { error: 'Ese parte se recibió hace más de 7 días y ya no admite fotos.' })
     const { supabase } = supabaseDeMentira(undefined, { f1: plazo(), f2: plazo() })
-    const r = await enviarParte(supabase, filaParte('p2', listo, undefined, hoy), undefined, [foto('f1'), foto('f2')])
+    const r = await enviarParte(supabase, filaParte('p2', listo, undefined), undefined, [foto('f1'), foto('f2')])
     expect(r).toEqual({
       tipo: 'enviado',
       aviso: 'El parte ha llegado, pero 2 fotos no se han podido añadir: Ese parte se recibió hace más de 7 días y ya no admite fotos.',

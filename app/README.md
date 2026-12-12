@@ -291,7 +291,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |
-| `src/estilos.css` | Colores y letras, tomados del prototipo |
+| `src/estilos.css` | Colores, letras y formas. Las letras son las del prototipo; los colores y las esquinas de 8 px, los del #127 |
 | `src/cola.ts` | Los partes guardados en el móvil hasta que llegan |
 | `src/recuerdo.ts` | Lo último que se leyó bien, para trabajar sin red |
 | `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados |

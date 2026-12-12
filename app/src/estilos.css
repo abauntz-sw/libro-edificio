@@ -1,25 +1,29 @@
-/* Colores, letras y formas del prototipo. En móvil todo va en una columna. */
+/*
+ * Colores, letras y formas. En móvil todo va en una columna.
+ * La paleta (#127) se aparta del prototipo: neutra y cálida, con el verde algo más vivo, y esquinas de 8 px.
+ * Todos los pares de texto y fondo pasan 4,5:1. El más justo es «Urgente» en claro, con 4,85:1.
+ */
 :root {
-  --bg: #eef1f2; --sup: #ffffff; --fg: #18272e; --suave: #51636c; --linea: #c9d2d6;
-  --pino: #1d5c4d; --pino-fg: #ffffff;
-  --crit: #b3261e;
-  /* Del prototipo, para el Archivo: fondos suaves y las marcas de caducidad. */
-  --sup2: #e2e7e9; --pino-sua: #d7e8e2; --crit-sua: #fbe4e1;
-  --aviso: #94600a; --aviso-sua: #faedcf; --ok: #23704f; --ok-sua: #dcefe5;
+  --bg: #f7f6f2; --sup: #ffffff; --fg: #1c1b18; --suave: #5f5d56; --linea: #dedbd3;
+  --pino: #2f5d4e; --pino-fg: #ffffff;
+  --crit: #b23a2a;
+  /* Fondos suaves y las marcas de caducidad. --pino-sua-fg es el texto sobre --pino-sua: lo seleccionado. */
+  --sup2: #eceae3; --pino-sua: #dce7e0; --pino-sua-fg: #24493d; --crit-sua: #fbe3dd;
+  --aviso: #8c5a0b; --aviso-sua: #fae9c8; --ok: #2e6b4f; --ok-sua: #ddeee3;
   /* El menú lateral (#124): un poco más oscuro que el fondo, y su color al pasar por encima. */
-  --lateral: #e5eaec; --lateral-hover: #d8dfe2;
+  --lateral: #eeece6; --lateral-hover: #e6e3dc;
   --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
   --cuerpo: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12191d; --sup: #1b252a; --fg: #e6edef; --suave: #a0b0b7; --linea: #35444b;
-    --pino: #5cc2a6; --pino-fg: #0d211b;
-    --crit: #ff9f96;
-    --sup2: #263238; --pino-sua: #1e3b33; --crit-sua: #431d1a;
-    --aviso: #f0c36a; --aviso-sua: #3d2f10; --ok: #7fd3ac; --ok-sua: #1b3a2c;
-    --lateral: #172024; --lateral-hover: #24323a;
+    --bg: #191a17; --sup: #262823; --fg: #eceae4; --suave: #a8a69e; --linea: #383b34;
+    --pino: #7dbfa3; --pino-fg: #10211a;
+    --crit: #f0a595;
+    --sup2: #30332d; --pino-sua: #24372f; --pino-sua-fg: #cfe6da; --crit-sua: #45231d;
+    --aviso: #e8c27a; --aviso-sua: #3f3014; --ok: #8fd0ae; --ok-sua: #1c3a2b;
+    --lateral: #20221e; --lateral-hover: #2c2e29;
     color-scheme: dark;
   }
 }
@@ -78,7 +82,7 @@ main { padding-block: 24px 56px; }
 /* Un botón con solo un icono: plegar, ☰ y ✕. */
 .icono {
   flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px;
-  border: 0; border-radius: 4px; background: none; color: var(--suave); cursor: pointer;
+  border: 0; border-radius: 8px; background: none; color: var(--suave); cursor: pointer;
 }
 .icono:hover { background: var(--lateral-hover); color: var(--fg); }
 .menu-lista { list-style: none; margin: 0; padding: 2px; display: grid; gap: 2px; align-content: start; }
@@ -86,12 +90,12 @@ main { padding-block: 24px 56px; }
 .lateral > .menu-lista { flex: 1; min-height: 0; overflow-y: auto; }
 .opcion {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px;
-  border: 0; border-radius: 4px; background: none; color: var(--fg); font: 500 15px/1.2 var(--cuerpo);
+  border: 0; border-radius: 8px; background: none; color: var(--fg); font: 500 15px/1.2 var(--cuerpo);
   text-align: left; cursor: pointer;
 }
 .opcion:hover { background: var(--lateral-hover); }
 /* Dónde se está: fondo, color y letra más gruesa. No solo el color. */
-.opcion[aria-current="page"] { background: var(--pino-sua); color: var(--pino); font-weight: 700; }
+.opcion[aria-current="page"] { background: var(--pino-sua); color: var(--pino-sua-fg); font-weight: 700; }
 .opcion-icono { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; color: var(--suave); }
 .opcion[aria-current="page"] .opcion-icono { color: inherit; }
 /* «Registrar parte», el último de la lista: su icono va en un círculo verde. */
@@ -106,13 +110,13 @@ main { padding-block: 24px 56px; }
 /* La persona, al pie del menú, y su menú pequeño con «Cerrar sesión», que se abre hacia arriba. */
 .cuenta { position: relative; }
 .cuenta-boton {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 4px;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 8px;
   background: none; color: var(--fg); font: 14px/1.25 var(--cuerpo); text-align: left; cursor: pointer;
 }
 .cuenta-boton:hover, .cuenta-boton[aria-expanded="true"] { background: var(--lateral-hover); }
 .avatar {
   flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-  background: var(--pino-sua); color: var(--pino); font-weight: 700; font-size: 13px;
+  background: var(--pino-sua); color: var(--pino-sua-fg); font-weight: 700; font-size: 13px;
 }
 .cuenta-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cuenta-nombre b { font-weight: 600; }
@@ -121,7 +125,7 @@ main { padding-block: 24px 56px; }
 .cuenta-boton[aria-expanded="false"] .cuenta-flecha svg { rotate: 180deg; }
 .cuenta-menu {
   position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(100% + 6px); padding: 4px;
-  background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .14);
+  background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .14);
 }
 .cuenta-menu .opcion:hover { background: var(--sup2); }
 
@@ -188,14 +192,14 @@ main { padding-block: 24px 56px; }
 .accion {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 52px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px;
-  border: 0; border-radius: 4px; background: none; color: var(--suave); font: 600 13px/1.2 var(--cuerpo);
+  border: 0; border-radius: 8px; background: none; color: var(--suave); font: 600 13px/1.2 var(--cuerpo);
   cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none;
 }
 .accion-nombre { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accion:active { background: var(--sup2); }
 @media (hover: hover) { .accion:hover { background: var(--sup2); color: var(--fg); } }
 /* Marcada mientras está activa, como «Caducados»: fondo, color y letra más gruesa. No solo el color. */
-.accion[aria-pressed="true"] { background: var(--pino-sua); color: var(--pino); font-weight: 700; }
+.accion[aria-pressed="true"] { background: var(--pino-sua); color: var(--pino-sua-fg); font-weight: 700; }
 /* La principal: a la derecha, en verde y más ancha, con el icono al lado del texto. */
 .accion.principal {
   order: 1; flex: 1.6 1 0; flex-direction: row; gap: 8px; padding: 4px 12px;
@@ -230,19 +234,19 @@ main { padding-block: 24px 56px; }
 
 /* Pantallas de un solo bloque: entrada, esperas y avisos */
 .centro { flex: 1; display: grid; place-items: center; padding: 24px 16px; }
-.tarjeta { width: 100%; max-width: 380px; background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; padding: 24px; }
+.tarjeta { width: 100%; max-width: 380px; background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; padding: 24px; }
 
 /* Formularios */
 .campo { display: grid; gap: 4px; font-weight: 600; }
 input, select, textarea {
   font: inherit; color: var(--fg); background: var(--sup);
-  border: 1px solid var(--linea); border-radius: 4px; padding: 10px; width: 100%;
+  border: 1px solid var(--linea); border-radius: 8px; padding: 10px; width: 100%;
 }
 /* Un campo bloqueado se ve bloqueado, en toda la aplicación: como el papel de una empresa en uso o un documento ya enviado. */
 input:disabled, select:disabled, textarea:disabled { background: var(--sup2); color: var(--suave); cursor: not-allowed; }
 .btn {
   font: 600 16px/1.2 var(--cuerpo); color: var(--fg); background: var(--sup);
-  border: 1px solid var(--linea); border-radius: 4px; padding: 9px 14px; cursor: pointer;
+  border: 1px solid var(--linea); border-radius: 8px; padding: 9px 14px; cursor: pointer;
 }
 .btn.prim { background: var(--pino); border-color: var(--pino); color: var(--pino-fg); }
 .btn.grande { font-size: 18px; padding: 14px 18px; width: 100%; }
@@ -258,7 +262,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sup2); co
 
 /* Informe de huecos: una tarjeta por instalación con lo que le falta */
 .huecos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.huecos > li { background: var(--sup); border: 1px solid var(--linea); border-left: 4px solid var(--crit); border-radius: 4px; padding: 12px 16px; }
+.huecos > li { background: var(--sup); border: 1px solid var(--linea); border-left: 4px solid var(--crit); border-radius: 8px; padding: 12px 16px; }
 .huecos h2 { font: 600 22px/1.2 var(--display); margin: 0 0 4px; }
 .huecos ul { margin: 0; padding-left: 20px; }
 
@@ -267,7 +271,7 @@ h2 { font: 600 24px/1.2 var(--display); margin: 0; }
 h3 { font: 600 20px/1.2 var(--display); margin: 0; overflow-wrap: anywhere; }
 .zona {
   display: grid; justify-items: center; gap: 8px; text-align: center;
-  border: 2px dashed var(--linea); border-radius: 4px; padding: 28px 16px; background: var(--sup);
+  border: 2px dashed var(--linea); border-radius: 8px; padding: 28px 16px; background: var(--sup);
 }
 .zona.encima { border-color: var(--pino); }
 label.btn { display: inline-block; }
@@ -292,14 +296,14 @@ legend { padding: 0; margin-bottom: 4px; }
 .btn[aria-pressed="true"] { border-color: var(--pino); box-shadow: inset 0 0 0 1px var(--pino); font-weight: 700; }
 textarea { min-height: 96px; resize: vertical; }
 /* Lo opcional del parte, plegado para que el formulario siga siendo corto. Conserva el triángulo del navegador. */
-.mas-datos { background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; }
+.mas-datos { background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; }
 .mas-datos > summary { padding: 12px 14px; font-weight: 600; cursor: pointer; }
 .mas-datos[open] > summary { border-bottom: 1px solid var(--linea); }
 .mas-datos > .pila { padding: 14px; }
 /* Las fotos de un parte: miniaturas cuadradas, cada una con su botón para quitarla. */
 .fotos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .fotos li { display: grid; gap: 4px; justify-items: center; }
-.fotos img { width: 80px; height: 80px; object-fit: cover; border: 1px solid var(--linea); border-radius: 4px; background: var(--sup); }
+.fotos img { width: 80px; height: 80px; object-fit: cover; border: 1px solid var(--linea); border-radius: 8px; background: var(--sup); }
 .hecho { border-left: 4px solid var(--pino); background: var(--sup); padding: 10px 12px; font-weight: 600; }
 
 /* Partes guardados en el móvil que aún no han llegado. */
@@ -313,10 +317,10 @@ textarea { min-height: 96px; resize: vertical; }
 .grupos { display: flex; gap: 4px; }
 .grupos .btn { flex: 1; padding: 7px 6px; font-size: 14px; }
 .arbol { display: grid; gap: 2px; }
-.nodo { display: flex; justify-content: space-between; gap: 8px; background: none; border: 0; border-radius: 4px; padding: 7px 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nodo { display: flex; justify-content: space-between; gap: 8px; background: none; border: 0; border-radius: 8px; padding: 7px 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .nodo:hover { background: var(--sup2); }
 .nodo[aria-pressed="true"] { background: var(--pino-sua); font-weight: 600; }
-.lista { list-style: none; margin: 0; padding: 0; display: grid; background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; overflow: hidden; }
+.lista { list-style: none; margin: 0; padding: 0; display: grid; background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; }
 .lista > li + li { border-top: 1px solid var(--linea); }
 .item { display: flex; gap: 12px; align-items: center; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; padding: 12px 14px; color: inherit; font: inherit; cursor: pointer; }
 .item.est { cursor: default; }
@@ -328,7 +332,7 @@ button.item:hover { background: var(--sup2); }
 .chip.aviso { background: var(--aviso-sua); color: var(--aviso); }
 .chip.ok { background: var(--ok-sua); color: var(--ok); }
 /* scroll-margin: al llevar la pantalla a la ficha, deja aire arriba y no queda bajo la muesca del móvil. */
-.ficha { background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; padding: 18px; display: grid; gap: 16px; min-width: 0; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
+.ficha { background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; padding: 18px; display: grid; gap: 16px; min-width: 0; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
 .ficha h2 { font: 600 24px/1.2 var(--display); margin: 0; overflow-wrap: anywhere; }
 .ficha dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .ficha dt { color: var(--suave); }
@@ -343,14 +347,14 @@ button.item[aria-expanded="true"] { background: var(--pino-sua); }
 .lista > li > .ficha { border: 0; border-top: 1px solid var(--linea); border-radius: 0; }
 .ficha .frase { font-size: 18px; overflow-wrap: anywhere; }
 /* Las fotos de la ficha: miniaturas que se tocan para verlas en grande. */
-.miniatura { display: block; padding: 0; border: 0; background: none; border-radius: 4px; cursor: zoom-in; }
+.miniatura { display: block; padding: 0; border: 0; background: none; border-radius: 8px; cursor: zoom-in; }
 .miniatura.vacia {
   width: 80px; height: 80px; display: grid; place-items: center; padding: 4px; cursor: default;
   border: 1px dashed var(--linea); color: var(--suave); font-size: 13px; text-align: center;
 }
 /* La foto en grande: el diálogo del navegador, por encima de todo, con el fondo oscurecido. */
 .foto-grande {
-  padding: 12px; border: 1px solid var(--linea); border-radius: 4px; background: var(--sup); color: var(--fg);
+  padding: 12px; border: 1px solid var(--linea); border-radius: 8px; background: var(--sup); color: var(--fg);
   max-width: min(96vw, 1200px); max-height: 96dvh;
 }
 .foto-grande[open] { display: grid; gap: 10px; }

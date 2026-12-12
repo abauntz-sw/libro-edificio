@@ -24,8 +24,8 @@ export default defineConfig(({ mode }) => {
           description: 'Documentos, instalaciones, revisiones y partes de trabajo de un edificio.',
           lang: 'es',
           display: 'standalone',
-          theme_color: '#ffffff',
-          background_color: '#eef1f2',
+          theme_color: '#f7f6f2',
+          background_color: '#f7f6f2',
           icons: [
             { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
             { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },

@@ -136,6 +136,9 @@ export class Cola {
       // Sin red y sin poder guardarlo: la persona tiene que saberlo para no irse creyendo que está.
       return { tipo: 'rechazado', motivo: 'No hay conexión y este móvil no deja guardar el parte. Copia lo que has escrito y envíalo cuando haya cobertura.' }
     }
+    // Un parte rechazado que se ha corregido lleva el mismo identificador: al guardarlo, sustituye al rechazado.
+    // Si no se ha podido guardar pero ha llegado, el rechazado sigue ahí: se quita, para que no se vea como no aceptado.
+    if (resultado.tipo === 'enviado' && !guardado) await this.almacen.quitar(fila.id).catch(() => {})
     this.avisar()
     return resultado
   }

@@ -8,6 +8,7 @@ import { Menu } from './Menu.tsx'
 import { PANTALLAS, type Pantalla, tituloDe } from './menu.ts'
 import { PantallaConfiguracion } from './PantallaConfiguracion.tsx'
 import { Parte } from './Parte.tsx'
+import { Partes } from './Partes.tsx'
 import { enviarParte, instalacionDelEnlace } from './parte.ts'
 import { Papelera } from './Papelera.tsx'
 import { Pendientes } from './Pendientes.tsx'
@@ -63,6 +64,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const [pantalla, setPantalla] = useState<Pantalla>(delQR ? 'parte' : 'inicio')
   // Un aviso de un documento abre el Archivo con su ficha.
   const [documentoInicial, setDocumentoInicial] = useState('')
+  // Un parte de los últimos de Inicio abre la pantalla Partes con su ficha.
+  const [parteInicial, setParteInicial] = useState('')
   // Cada pantalla se apunta en el historial, para que «atrás» vuelva a la anterior y no cierre la app (#93).
   // Si la pantalla tiene algo que se perdería al salir, deja aquí la pregunta que hay que confirmar.
   const confirmarSalida = useRef<string | null>(null)
@@ -125,6 +128,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       enEntrada.current = entrada.n
       setDelQR('')
       setDocumentoInicial('')
+      setParteInicial('')
       setMenuAbierto(false)
       setPantalla(entrada.pantalla)
     }
@@ -165,6 +169,11 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     ir('archivo')
   }
 
+  function abrirParte(id: string) {
+    setParteInicial(id)
+    ir('partes')
+  }
+
   /**
    * «Inicio» del menú: vuelve a la entrada de Inicio, como hacía el botón «← Inicio».
    * Así Inicio está siempre debajo de todo, y «atrás» desde Inicio sale de la aplicación, como antes (#93).
@@ -180,6 +189,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     window.history.replaceState({ pantalla: 'inicio', n: 0 }, '')
     setDelQR('')
     setDocumentoInicial('')
+    setParteInicial('')
     setPantalla('inicio')
   }
 
@@ -191,6 +201,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     if (pregunta && !confirm(pregunta)) return
     confirmarSalida.current = null
     setDocumentoInicial('')
+    setParteInicial('')
     if (p === 'inicio') volverAInicio()
     else if (p === 'parte') registrarEn('')
     else ir(p)
@@ -338,7 +349,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               {botonGrande && <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>}
               <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
                 actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
-                verHuecos={() => ir('huecos')} />
+                verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} />
             </>
           )}
 
@@ -352,6 +363,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           {pantalla === 'configuracion' && perfil === 'admin' && (
             <PantallaConfiguracion supabase={supabase} alRenombrar={renombrar} />
           )}
+
+          {pantalla === 'partes' && <Partes supabase={supabase} acceso={carga.acceso} inicial={parteInicial} />}
 
           {pantalla === 'huecos' && <Huecos supabase={supabase} />}
 

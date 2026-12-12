@@ -8,19 +8,28 @@ const nombres = (perfil: Parameters<typeof opcionesDe>[0]) => {
 
 describe('opcionesDe', () => {
   it('la administración lo tiene todo, con Configuración abajo', () => {
-    expect(nombres('admin')).toEqual({ lista: ['Inicio', 'Archivo', 'Subir', 'Faltan', 'Registrar parte'], abajo: ['Configuración'] })
+    expect(nombres('admin')).toEqual({
+      lista: ['Inicio', 'Archivo', 'Partes', 'Subir', 'Faltan', 'Registrar parte'], abajo: ['Configuración'],
+    })
   })
 
   it('la guarda no sube documentos ni configura', () => {
-    expect(nombres('guarda')).toEqual({ lista: ['Inicio', 'Archivo', 'Faltan', 'Registrar parte'], abajo: [] })
+    expect(nombres('guarda')).toEqual({ lista: ['Inicio', 'Archivo', 'Partes', 'Faltan', 'Registrar parte'], abajo: [] })
   })
 
   it('una empresa ve «Tus documentos» y no lo que falta', () => {
-    expect(nombres('empresa')).toEqual({ lista: ['Inicio', 'Tus documentos', 'Subir', 'Registrar parte'], abajo: [] })
+    expect(nombres('empresa')).toEqual({ lista: ['Inicio', 'Tus documentos', 'Partes', 'Subir', 'Registrar parte'], abajo: [] })
   })
 
   it('la consulta no registra partes', () => {
-    expect(nombres('consulta')).toEqual({ lista: ['Inicio', 'Archivo', 'Faltan'], abajo: [] })
+    expect(nombres('consulta')).toEqual({ lista: ['Inicio', 'Archivo', 'Partes', 'Faltan'], abajo: [] })
+  })
+
+  it('todos consultan los partes, justo después del Archivo', () => {
+    for (const perfil of ['admin', 'guarda', 'empresa', 'consulta'] as const) {
+      const lista = opcionesDe(perfil).lista.map(o => o.pantalla)
+      expect(lista.indexOf('partes')).toBe(lista.indexOf('archivo') + 1)
+    }
   })
 
   it('«Registrar parte» es siempre la última de la lista', () => {

@@ -239,15 +239,19 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
               onChange={e => cambiar({ fecha: e.target.value })} />
           </label>
 
+          {/* Una lista desplegable y no un botón por instalación: un edificio puede tener muchas. */}
           <section className="pila">
-            <h2>¿Dónde?</h2>
-            {datos.instalaciones.length === 0 && <p className="suave">No tienes ninguna instalación a tu cargo.</p>}
-            <div className="opciones">
-              {datos.instalaciones.map(i => (
-                <button key={i.id} className="btn" aria-pressed={b.instalacion === i.id}
-                  onClick={() => cambiar({ instalacion: i.id, revision: '', proxima: '' })}>{i.nombre}</button>
-              ))}
-            </div>
+            <h2 id="donde">¿Dónde?</h2>
+            {datos.instalaciones.length === 0
+              ? <p className="suave">No tienes ninguna instalación a tu cargo.</p>
+              : (
+                <select className={`desplegable${b.instalacion ? '' : ' sin-elegir'}`} aria-labelledby="donde" value={b.instalacion}
+                  onChange={e => cambiar({ instalacion: e.target.value, revision: '', proxima: '' })}>
+                  {/* Se ve hasta elegir. Después no se puede volver a ella: se cambia por otra instalación. */}
+                  <option value="" disabled>Elige la instalación</option>
+                  {datos.instalaciones.map(i => <option key={i.id} value={i.id}>{i.nombre}</option>)}
+                </select>
+              )}
           </section>
 
           {revs.length > 0 && (

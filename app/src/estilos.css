@@ -292,6 +292,11 @@ legend { padding: 0; margin-bottom: 4px; }
 .movil { max-width: 520px; width: 100%; margin-inline: auto; display: grid; gap: 18px; }
 .opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opciones .btn { min-height: 56px; text-align: left; }
+/* Lo que tiene muchas opciones, como «¿Dónde?»: igual de alto que los botones de al lado. */
+.desplegable { min-height: 56px; padding-inline: 14px; font-weight: 600; cursor: pointer; }
+/* Mientras no hay nada elegido, «Elige…» va en gris: así no parece una respuesta. */
+.desplegable.sin-elegir { color: var(--suave); }
+.desplegable option { color: var(--fg); }
 .btn.izq { text-align: left; }
 .btn[aria-pressed="true"] { border-color: var(--pino); box-shadow: inset 0 0 0 1px var(--pino); font-weight: 700; }
 textarea { min-height: 96px; resize: vertical; }

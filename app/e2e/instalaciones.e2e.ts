@@ -1,6 +1,6 @@
 // Issue #102: la administración da de alta, cambia y borra instalaciones desde el móvil.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirConfiguracion, abrirMenu, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, abrirMenu, donde, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -44,7 +44,7 @@ test('añade una instalación con una empresa nueva, y sale en el formulario de 
 
   await irA(page, 'Inicio')
   await irA(page, 'Registrar parte')
-  await expect(page.getByRole('button', { name: 'Grupo electrógeno' })).toBeVisible()
+  await expect(donde(page)).toContainText('Grupo electrógeno')
 })
 
 test('una instalación con documentos no se borra: se marca fuera de servicio', async ({ page, context }) => {

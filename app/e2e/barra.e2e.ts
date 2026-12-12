@@ -1,7 +1,7 @@
 // #131: en el móvil, una barra abajo con lo que se puede hacer en cada pantalla, y lo secundario en una hoja.
 // En el ordenador no hay barra: lo prueban los demás recorridos, que siguen como antes.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { abrir, barra, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, barra, instalacionElegida, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -182,7 +182,7 @@ test('en Partes, la barra no tapa nada, la instalación se elige en una hoja y �
 
   await barra(page).getByRole('button', { name: 'Registrar parte' }).click()
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
-  await expect(page.getByRole('button', { name: 'Protección contra incendios' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(instalacionElegida(page)).toHaveText('Protección contra incendios')
 })
 
 test('en Registrar parte, «Certificado» se queda marcado mientras lo lleva, y al pulsarlo otra vez se quita', async ({ page, context }) => {

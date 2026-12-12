@@ -685,9 +685,18 @@ export async function abrirConfiguracion(pagina: Page, pestana: string) {
 export const pestanaDe = (pagina: Page, pestana: string) =>
   pagina.getByRole('group', { name: 'Qué configurar' }).getByRole('button', { name: pestana, exact: true })
 
+/** La lista desplegable «¿Dónde?» del formulario de parte. */
+export const donde = (pagina: Page) => pagina.getByRole('combobox', { name: '¿Dónde?' })
+
+/** La instalación elegida en «¿Dónde?». Sin elegir, «Elige la instalación». */
+export const instalacionElegida = (pagina: Page) => donde(pagina).locator('option:checked')
+
+/** Elige una instalación en «¿Dónde?». */
+export const elegirDonde = (pagina: Page, instalacion: string) => donde(pagina).selectOption({ label: instalacion })
+
 /** Rellena un parte que cierra la revisión de extintores. */
 export async function rellenarParte(pagina: Page, frase: string) {
-  await pagina.getByRole('button', { name: 'Protección contra incendios' }).click()
+  await elegirDonde(pagina, 'Protección contra incendios')
   await pagina.getByRole('button', { name: /Revisión de extintores/ }).click()
   await pagina.getByRole('button', { name: 'Comprobación' }).click()
   await pagina.getByLabel('Cuéntalo en una frase').fill(frase)

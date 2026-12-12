@@ -69,6 +69,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const [parteInicial, setParteInicial] = useState('')
   // «Buscar», en la barra de abajo de Inicio, abre el Archivo con el buscador listo para escribir.
   const [buscarAlEntrar, setBuscarAlEntrar] = useState(false)
+  // Al llegar al Archivo desde una cifra de Inicio (#125): con «Caducados o por caducar» ya elegido.
+  const [caducadosAlEntrar, setCaducadosAlEntrar] = useState(false)
   // «Corregir», en un parte rechazado, lo abre en el formulario (#97). `vezParte` es la clave del formulario:
   // al cambiar, se vuelve a montar desde cero, aunque ya estuviera abierto.
   const [correccion, setCorreccion] = useState<Pendiente | null>(null)
@@ -141,6 +143,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       setDocumentoInicial('')
       setParteInicial('')
       setBuscarAlEntrar(false)
+      setCaducadosAlEntrar(false)
       setCorreccion(null)
       setMenuAbierto(false)
       setPantalla(entrada.pantalla)
@@ -192,6 +195,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   function abrirDocumento(id: string) {
     setDocumentoInicial(id)
     setBuscarAlEntrar(false)
+    setCaducadosAlEntrar(false)
     ir('archivo')
   }
 
@@ -199,6 +203,15 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   function buscar() {
     setDocumentoInicial('')
     setBuscarAlEntrar(true)
+    setCaducadosAlEntrar(false)
+    ir('archivo')
+  }
+
+  /** Una cifra de Inicio de documentos caducados o por caducar: el Archivo, con ese filtro (#125). */
+  function verCaducados() {
+    setDocumentoInicial('')
+    setBuscarAlEntrar(false)
+    setCaducadosAlEntrar(true)
     ir('archivo')
   }
 
@@ -224,6 +237,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     setDocumentoInicial('')
     setParteInicial('')
     setBuscarAlEntrar(false)
+    setCaducadosAlEntrar(false)
     setCorreccion(null)
     setPantalla('inicio')
   }
@@ -238,6 +252,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     setDocumentoInicial('')
     setParteInicial('')
     setBuscarAlEntrar(false)
+    setCaducadosAlEntrar(false)
     setCorreccion(null)
     if (p === 'inicio') volverAInicio()
     else if (p === 'parte') registrarEn('')
@@ -249,6 +264,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     window.history.replaceState({ pantalla: p, n: enEntrada.current }, '')
     setDocumentoInicial('')
     setBuscarAlEntrar(false)
+    setCaducadosAlEntrar(false)
     setPantalla(p)
   }
 
@@ -389,12 +405,13 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               </Acciones>
               <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
                 actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
-                verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} />
+                verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} verCaducados={verCaducados}
+                movil={{ pendientes: recuento.pendientes, rechazados: recuento.rechazados.length }} />
             </>
           )}
 
           {pantalla === 'archivo' && (
-            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} enfocar={buscarAlEntrar}
+            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} enfocar={buscarAlEntrar} caducados={caducadosAlEntrar}
               apartados={apartados('archivo')} verPapelera={perfil === 'admin' ? () => cambiarApartado('papelera') : undefined} />
           )}
 

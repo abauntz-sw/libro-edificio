@@ -195,7 +195,8 @@ test('un parte rechazado por la fecha se corrige desde Inicio y llega con su fot
   expect([...supabase.fotos.values()].map(f => f.parte)).toEqual([id])
   await irA(page, 'Inicio')
   await expect(page.getByText(/no aceptado/)).toBeHidden()
-  await expect(page.getByText(/sin enviar/)).toBeHidden()
+  // En el aviso del móvil: la cifra de arriba de Inicio también dice «sin enviar» (#125).
+  await expect(page.locator('#en-este-movil').getByText(/sin enviar/)).toBeHidden()
 })
 
 test('si el parte ya llegó y solo faltan fotos, no se puede corregir', async ({ page, context }) => {

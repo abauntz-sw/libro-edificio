@@ -392,5 +392,29 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
 /* Inicio (#111): avisos, próximas revisiones, últimos partes y lo que falta, una sección debajo de otra. */
 .seccion { margin-top: 12px; }
+/*
+ * Las cifras de arriba de Inicio (#125, panel.ts): cada una lleva a la lista que cuenta. Dos columnas en el móvil.
+ * El número lleva el color de su estado, y debajo su marca lo dice con palabras: no depende solo del color.
+ */
+.cifras { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); }
+/*
+ * Arriba, el número y su marca; debajo, qué cuenta. Así cada cifra ocupa dos líneas en el móvil, no cuatro.
+ * Si la marca no cabe junto al número («75 %» y «1 caducado»), baja entera a la línea siguiente.
+ */
+.cifra {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 2px 8px;
+  width: 100%; height: 100%; padding: 10px 12px;
+  background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; color: inherit; font: inherit; text-align: left;
+}
+.cifra .chip { order: 1; margin-left: auto; }
+button.cifra { cursor: pointer; }
+/* Solo con ratón: en el móvil, tras tocar, el fondo se quedaría puesto. */
+@media (hover: hover) { button.cifra:hover { background: var(--sup2); } }
+.cifra-valor { font: 600 28px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.cifra.crit .cifra-valor { color: var(--crit); }
+.cifra.aviso .cifra-valor { color: var(--aviso); }
+.cifra-nombre { order: 2; flex-basis: 100%; line-height: 1.3; }
+/* Al llevar a una lista desde una cifra, su título no queda debajo de la barra de arriba del móvil. */
+.seccion > h2, #en-este-movil { scroll-margin-top: calc(68px + env(safe-area-inset-top, 0px)); }
 /* Las marcas de una fila, una encima de otra: el tipo de parte y, si es suyo, «Tuyo». */
 .chips { display: grid; gap: 4px; justify-items: end; }

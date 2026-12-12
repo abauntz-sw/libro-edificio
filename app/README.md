@@ -55,6 +55,7 @@ En el móvil, cada pantalla enseña su contenido, y lo que se puede hacer con é
 
 Al entrar, cada persona ve lo que le toca, de arriba abajo:
 
+- **Las cifras (#125):** unas pocas, según el perfil. Cada una lleva a la lista que cuenta y cuenta lo mismo que ella, con sus mismos días. Ver [Las cifras de Inicio](#las-cifras-de-inicio).
 - **Avisos:** documentos y revisiones vencidos, en rojo y primero, y los que vencen en los próximos 30 días. Los 30 días son la constante `DIAS_AVISO_INICIO` de `resumen.ts`. Sale de la vista `avisos`, que trae cada aviso con su instalación.
 - **Próximas revisiones:** las 5 siguientes desde hoy, aunque falten más de 30 días. Las que no tienen fecha (periodicidad por definir) no salen.
 - **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes». Al tocar uno se abre su ficha en [Partes](#partes), y «Ver todos los partes» lleva a la lista entera.
@@ -65,6 +66,23 @@ Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte
 No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
 
 Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red pero la lectura falla, también, con el aviso «No se ha podido leer lo de ahora». Qué está vencido se calcula con la fecha de hoy, así que lo guardado ayer se lee bien hoy.
+
+### Las cifras de Inicio
+
+| Perfil | Cifras | Adónde llevan |
+|---|---|---|
+| Administración | Documentos caducados · Caducan en 90 días · Revisiones vencidas · Partes rechazados en este móvil · Documentación completa | Archivo con «Caducados» · Archivo con «Caducados» · Avisos · el aviso del móvil · Faltan |
+| Guarda | Revisiones esta semana · Partes sin enviar en este móvil · Avisos | Próximas revisiones · el aviso del móvil · Avisos |
+| Empresa | Revisiones en 30 días · Documentos tuyos que caducan · Partes enviados este año | Próximas revisiones · Tus documentos con «Caducados» · Partes |
+| Consulta | Documentos en vigor · Revisiones al día · Documentación completa | Archivo con «Caducados» · Avisos · Faltan |
+
+- **Los días son los de su lista.** Los documentos que caducan pronto, a 90 días, como «Caducados» del Archivo (`DIAS_AVISO`). Las revisiones, a 30, como los avisos (`DIAS_AVISO_INICIO`).
+- **Documentación completa** es la parte de lo que pide la plantilla que ya está: los documentos que pide cada tipo de instalación (`plantilla_documentos`) en las instalaciones activas o por confirmar, menos los que faltan. Se redondea hacia abajo: con algo pendiente, nunca dice «100 %».
+- **Los partes de este móvil** solo los sabe el móvil: la cola guarda los que esperan la red y los rechazados. Si no hay ninguno, la cifra no se toca, porque no hay nada que ver.
+- **Documentos tuyos** son los que subió la cuenta de la empresa (`subido_por`). Una empresa no puede leer las otras cuentas de su empresa, así que no cuenta lo que subieron ellas.
+- Cada cifra lleva una marca escrita, «Urgente», «Pronto» o «Ninguno», para que no dependa solo del color.
+
+Las cuentas están en `src/panel.ts`, sin pantalla, y se prueban en `tests/panel.test.ts`.
 
 ## Partes
 
@@ -302,6 +320,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
 | `src/Partes.tsx` y `src/partes.ts` | La pantalla Partes: la lista por páginas, la ficha y las fotos |
 | `src/UltimosPartes.tsx` | Una lista de partes, la de Inicio y la de Partes |
+| `src/panel.ts` | Las cifras de arriba de Inicio: qué cuenta cada una y adónde lleva |
 | `src/Fila.tsx` y `src/fichas.ts` | Las listas que abren la ficha debajo de cada fila: `Fila`, `useFicha` y dónde va el aviso |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |

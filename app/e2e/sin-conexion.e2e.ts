@@ -1,6 +1,6 @@
 // Tarea 1.7: ningún parte se pierde por falta de cobertura, y ninguno llega dos veces.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, medidasJpeg, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, irA, medidasJpeg, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -15,7 +15,7 @@ test.afterEach(() => {
 
 test('sin cobertura, el parte se guarda en el móvil y llega al reconectar, una sola vez', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
 
   await supabase.red(false)
@@ -24,7 +24,7 @@ test('sin cobertura, el parte se guarda en el móvil y llega al reconectar, una 
   await expect(page.getByText(/Sin cobertura\. El parte queda guardado en este móvil/)).toBeVisible()
   expect(supabase.envios).toEqual([])
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText('1 parte sin enviar.')).toBeVisible()
 
   // Vuelve la cobertura: se envía solo, sin pulsar nada.
@@ -43,7 +43,7 @@ test('sin cobertura, el parte se guarda en el móvil y llega al reconectar, una 
 
 test('si se pierde la respuesta, reenviarlo no duplica el parte', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
 
   // El parte llega al servidor, pero la respuesta se corta por el camino.
@@ -53,7 +53,7 @@ test('si se pierde la respuesta, reenviarlo no duplica el parte', async ({ page 
   await expect(page.getByText(/Sin cobertura\. El parte queda guardado/)).toBeVisible()
 
   supabase.modo = 'aceptar'
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await page.getByRole('button', { name: 'Enviar ahora' }).click()
   await expect(page.getByText('1 parte sin enviar.')).toBeHidden()
 
@@ -65,7 +65,7 @@ test('si se pierde la respuesta, reenviarlo no duplica el parte', async ({ page 
 
 test('un parte rechazado se conserva con su motivo, también al volver a abrir', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
 
   supabase.modo = 'rechazar'
@@ -73,7 +73,7 @@ test('un parte rechazado se conserva con su motivo, también al volver a abrir',
   await page.getByRole('button', { name: 'Enviar parte' }).click()
   await expect(page.getByRole('alert')).toContainText('No tienes permiso')
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText(/no aceptado/)).toBeVisible()
   await page.reload()
   await expect(page.getByText(/no aceptado/)).toBeVisible()
@@ -92,7 +92,7 @@ test('sin cobertura, el certificado se guarda con el parte y llega antes que él
   await context.unrouteAll()
   await supabase.instalar(context)
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
 
   await supabase.red(false)
@@ -116,7 +116,7 @@ test('sin cobertura, el certificado se guarda con el parte y llega antes que él
   }))
   expect(guardado).toBe('%PDF-1.7 certificado ficticio')
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText('1 parte sin enviar.')).toBeVisible()
   await supabase.red(true)
   await expect(page.getByText('1 parte sin enviar.')).toBeHidden()
@@ -153,7 +153,7 @@ async function fotoGrande(pagina: Page): Promise<Buffer> {
 
 test('la guarda añade fotos sin cobertura: se comprimen, se guardan y llegan después del parte, una vez cada una', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   const grande = await fotoGrande(page)
   const fotos = page.getByRole('list', { name: 'Fotos del parte' }).getByRole('listitem')
@@ -192,7 +192,7 @@ test('la guarda añade fotos sin cobertura: se comprimen, se guardan y llegan de
   }))
   expect(guardadas).toEqual(['image/jpeg', 'image/jpeg'])
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText('1 parte sin enviar.')).toBeVisible()
   await supabase.red(true)
   await expect(page.getByText('1 parte sin enviar.')).toBeHidden()
@@ -213,7 +213,7 @@ test('la guarda añade fotos sin cobertura: se comprimen, se guardan y llegan de
 
 test('si una foto no se acepta, el parte llega igual y el aviso se queda en Inicio', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   const grande = await fotoGrande(page)
 
@@ -226,7 +226,7 @@ test('si una foto no se acepta, el parte llega igual y el aviso se queda en Inic
   await expect(page.getByRole('alert')).toContainText('El parte ha llegado, pero una foto no se ha podido añadir: Ese parte se recibió hace más de 7 días')
   expect(supabase.partes.size).toBe(1)
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText(/faltan fotos/)).toBeVisible()
   await page.reload()
   await expect(page.getByText(/faltan fotos/)).toBeVisible()
@@ -272,7 +272,7 @@ test('una foto hecha de pie se abre ya reducida y llega derecha', async ({ page 
     }) as typeof window.createImageBitmap
   })
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   const dePie = await fotoDePie(page)
 
@@ -305,19 +305,19 @@ test('una foto hecha de pie se abre ya reducida y llega derecha', async ({ page 
 
 test('la guarda no ve el botón del certificado', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   await expect(page.getByText('Añadir certificado')).toHaveCount(0)
 })
 
 test('sin cobertura, el formulario se abre con lo de la última vez', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
 
   await supabase.red(false)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await expect(page.getByText(/Sin conexión\. Las instalaciones y revisiones son las de la última vez/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Protección contra incendios' })).toBeVisible()
 })

@@ -1,6 +1,6 @@
 // Tarea 2.2: el QR de una instalación abre el formulario de parte con esa instalación ya elegida.
 import { expect, test } from '@playwright/test'
-import { SupabaseFalso } from './supabase-falso.ts'
+import { irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -20,8 +20,8 @@ test('el QR de una instalación abre el parte con ella elegida y se quita de la 
   await expect(page).toHaveURL(/\/$/)
 
   // Al volver al inicio y entrar otra vez, el formulario empieza vacío.
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Inicio')
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   await expect(page.getByRole('button', { name: 'Protección contra incendios' })).toHaveAttribute('aria-pressed', 'false')
 })

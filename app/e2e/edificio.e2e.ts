@@ -1,6 +1,6 @@
 // Issue #20: la administración cambia la ficha del edificio desde Configuración.
 import { expect, test } from '@playwright/test'
-import { abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
+import { abrirConfiguracion, abrirMenu, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -10,7 +10,7 @@ test.afterEach(() => {
   expect(supabase.desconocidas, 'peticiones que el Supabase de mentira no sabe contestar').toEqual([])
 })
 
-test('cambia la ficha, y la cabecera enseña el nombre nuevo', async ({ page, context }) => {
+test('cambia la ficha, y el menú enseña el nombre nuevo', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   await supabase.instalar(context)
   await abrirConfiguracion(page, 'Edificio')
@@ -24,7 +24,7 @@ test('cambia la ficha, y la cabecera enseña el nombre nuevo', async ({ page, co
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
 
   await expect(page.getByRole('status')).toHaveText('Guardado.')
-  await expect(page.getByRole('banner')).toContainText('Albergue Renombrado (ficticio)')
+  await expect(await abrirMenu(page)).toContainText('Albergue Renombrado (ficticio)')
   // El Supabase de mentira, como la base de datos, rechazaría el repositorio o el identificador.
   expect(supabase.edificio).toMatchObject({
     nombre: 'Albergue Renombrado (ficticio)', codigo_postal: '31415', temporada_apertura: null, capacidad_personas: 40, ano_construccion: 1975,

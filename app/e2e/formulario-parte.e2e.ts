@@ -2,7 +2,7 @@
 // Que una empresa no pueda registrar un parte sin técnico lo comprueba también la base de datos (comprobar.mjs).
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import { hoyLocal, sumarMeses } from '../src/parte.ts'
-import { abrir, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, elegirDonde, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -94,7 +94,7 @@ test('una empresa no puede enviar un parte sin técnico: se le dice y se le llev
   // Para las empresas, el técnico está a la vista; lo plegado son solo las horas y los materiales.
   await expect(tecnico(page)).toBeVisible()
   await expect(page.getByText('Horas y materiales', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Calefacción y agua caliente' }).click()
+  await elegirDonde(page, 'Calefacción y agua caliente')
   await page.getByRole('button', { name: 'Reparación' }).click()
   await page.getByLabel('Cuéntalo en una frase').fill('Purga del circuito y ajuste de presión.')
 

@@ -2,7 +2,7 @@
 // En el ordenador está a la izquierda y se pliega; en el móvil se abre con ☰.
 // «Cerrar sesión» está en el menú de la persona, al pie, para no pulsarlo sin querer.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { abrir, irA, menu, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, elegirDonde, irA, menu, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -56,7 +56,7 @@ test('«atrás» vuelve a la pantalla anterior; «Inicio» del menú, hasta Inic
 test('con el parte empezado, el menú pregunta y se puede quedar', async ({ page, context }) => {
   await entrarComo(page, context, 'guarda')
   await irA(page, 'Registrar parte')
-  await page.getByRole('button', { name: 'Protección contra incendios' }).click()
+  await elegirDonde(page, 'Protección contra incendios')
   await page.getByLabel('Cuéntalo en una frase').fill('A medias')
 
   page.once('dialog', d => { expect(d.message()).toContain('no se ha enviado'); d.dismiss() })

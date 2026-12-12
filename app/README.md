@@ -107,7 +107,7 @@ La vista respeta los permisos: una empresa solo ve los huecos de su instalación
 Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la administración, la guarda y las empresas. La consulta no.
 
 1. **La fecha**, arriba. Empieza siendo hoy, en la hora del aparato, y se puede cambiar a un día anterior, no a uno futuro. La base de datos tampoco admite una fecha futura.
-2. **¿Dónde?** Las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya.
+2. **¿Dónde?** Una lista desplegable con las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya. Es una lista y no un botón por instalación porque un edificio puede tener muchas.
 3. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
    - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
    - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.

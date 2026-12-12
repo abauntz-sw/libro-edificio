@@ -2,7 +2,7 @@
 // y cuántos documentos faltan. Qué filas recibe cada perfil lo decide la base de datos
 // (lo comprueba comprobar.mjs); aquí se prueba lo que enseña la pantalla a cada uno.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirMenu, barra, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirMenu, barra, instalacionElegida, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -78,7 +78,7 @@ test('la guarda tiene «Registrar parte» abajo, ve sus partes marcados y un par
 
   // Una revisión lleva a registrar su parte, con la instalación ya elegida.
   await lista(page, 'Avisos').getByRole('button', { name: /Revisión de extintores/ }).click()
-  await expect(page.getByRole('button', { name: 'Protección contra incendios' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(instalacionElegida(page)).toHaveText('Protección contra incendios')
   await page.getByRole('button', { name: /Revisión de extintores/ }).click()
   await page.getByRole('button', { name: 'Comprobación' }).click()
   await page.getByLabel('Cuéntalo en una frase').fill('Extintores revisados desde Inicio.')

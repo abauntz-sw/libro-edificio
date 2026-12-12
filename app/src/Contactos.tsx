@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Anadir } from './Acciones.tsx'
 import { mensajeError, SIN_RED } from './archivo.ts'
 import {
   borradorDe, type Borrador, borrar, type Contacto, type Datos, enUso, guardar, leerContactos, NOMBRE_ROL, NOMBRE_TIPO, papelFijo,
@@ -74,7 +75,7 @@ export function Contactos({ supabase }: { supabase: SupabaseClient }) {
           <p className="suave">
             Quién trabaja en el edificio. Una empresa mantenedora ve las instalaciones que tiene a su cargo, sus documentos y sus partes.
           </p>
-          <div><button className="btn prim" onClick={() => abrir('nuevo')}>Añadir empresa o persona</button></div>
+          <Anadir nombre="Añadir empresa o persona" onClick={() => abrir('nuevo')} />
           {datos.contactos.length === 0
             ? <p className="lista vacio">Todavía no hay empresas ni personas.</p>
             : (

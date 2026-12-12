@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Anadir } from './Acciones.tsx'
 import { mensajeError, SIN_RED } from './archivo.ts'
 import { borrar, type Datos, enUso, faltaEnNombre, guardar, leerTipos, resumen, type TipoDocumento } from './tipos-documento.ts'
 
@@ -71,7 +72,7 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
           <p className="suave">
             Las clases de documento que se eligen al subir un archivo. Las de serie sirven para cualquier edificio y se pueden añadir otras.
           </p>
-          <div><button className="btn prim" onClick={() => abrir('nuevo')}>Añadir tipo</button></div>
+          <Anadir nombre="Añadir tipo" onClick={() => abrir('nuevo')} />
           <ul className="lista" aria-label="Tipos de documento">
             {datos.tipos.map(t => (
               <li key={t.id} className="item est">

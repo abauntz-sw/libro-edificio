@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Acceso } from './acceso.ts'
+import { Accion, AccionArchivo, Acciones, useConBarra } from './Acciones.tsx'
 import type { Cola } from './cola.ts'
 import { comprimirFoto, MAX_FOTOS } from './fotos.ts'
 import {
@@ -59,6 +60,7 @@ function CampoTecnico({ campo, valor, obligatorio = false, cambiar }: {
  * Todos pueden añadir fotos, que se comprimen en el móvil. La administración y las empresas, además,
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
+ * En el móvil, «Foto», «Certificado» y «Enviar parte» van en la barra de abajo (#131).
  */
 export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger }: {
   supabase: SupabaseClient
@@ -84,6 +86,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   const [fotos, setFotos] = useState<Foto[]>([])
   // Cuántas fotos se están comprimiendo. Mientras tanto no se envía, para no dejar ninguna fuera.
   const [preparando, setPreparando] = useState(0)
+  const conBarra = useConBarra()
 
   useEffect(() => {
     let vigente = true
@@ -317,7 +320,14 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
           </details>
 
           <div className="pila" style={{ gap: 4 }}>
-            <div className="fila">
+            {/* En el móvil, «Foto» y «Certificado» están en la barra de abajo. Aquí, el certificado elegido y cómo quitarlo. */}
+            {conBarra && cert && (
+              <div className="fila">
+                <span className="nombre">Certificado: {cert.nombre}</span>
+                <button className="btn" onClick={() => setCert(null)} disabled={enviando}>Quitar</button>
+              </div>
+            )}
+            {!conBarra && <div className="fila">
               {fotos.length + preparando < MAX_FOTOS && (
                 <label className={enviando ? 'btn apagado' : 'btn'} style={{ cursor: enviando ? 'default' : 'pointer' }}>
                   {fotos.length > 0 ? 'Añadir otra foto' : 'Añadir foto'}
@@ -333,7 +343,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
                   {cert && <button className="btn" onClick={() => setCert(null)} disabled={enviando}>Quitar</button>}
                 </>
               )}
-            </div>
+            </div>}
             {preparando > 0 && <p className="suave peq" role="status">Preparando {preparando === 1 ? 'la foto' : `${preparando} fotos`}…</p>}
             {fotos.length > 0 && (
               <ul className="fotos" aria-label="Fotos del parte">
@@ -351,7 +361,20 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
           </div>
 
           {aviso && <p className="error" role="alert">{aviso}</p>}
-          <button className="btn prim grande" onClick={enviar} disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar parte'}</button>
+          {!conBarra && (
+            <button className="btn prim grande" onClick={enviar} disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar parte'}</button>
+          )}
+
+          {/* «Certificado» se queda marcado mientras el parte lleva uno. Al pulsarlo otra vez, se quita. */}
+          <Acciones>
+            <AccionArchivo icono="foto" nombre="Foto" accept="image/*" multiple alElegir={elegirFotos}
+              disabled={enviando || fotos.length + preparando >= MAX_FOTOS} />
+            {puedeAdjuntarCertificado(acceso.perfil) && (cert
+              ? <Accion icono="certificado" nombre="Certificado" pulsado disabled={enviando} onClick={() => setCert(null)} />
+              : <AccionArchivo icono="certificado" nombre="Certificado" accept="application/pdf,.pdf" disabled={enviando}
+                alElegir={elegirCertificado} />)}
+            <Accion icono="enviar" nombre={enviando ? 'Enviando…' : 'Enviar parte'} principal disabled={enviando} onClick={enviar} />
+          </Acciones>
         </>
       )}
     </div>

@@ -16,13 +16,40 @@ Todas las pantallas se eligen en el menú. Es una propuesta sobre la del #124: e
 | Consulta | Inicio · Archivo · Partes · Faltan |
 
 - **En el ordenador** está siempre a la izquierda. El botón de arriba lo pliega y deja solo los iconos. El navegador lo recuerda.
-- **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está y, para quien registra partes, un «+».
+- **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está. Lo que se puede hacer va abajo, en la [barra de abajo](#la-barra-de-abajo-en-el-móvil).
 - **Al pie**, la persona conectada. Al pulsarla se abre «Cerrar sesión», que pregunta antes y avisa de los partes sin enviar.
-- **La Papelera** es un apartado del Archivo, «Documentos | Papelera», solo para la administración.
+- **La Papelera** es un apartado del Archivo, «Documentos | Papelera», solo para la administración. En el móvil, se pasa de uno a otro desde la barra de abajo.
 - **«Atrás»** vuelve a la pantalla anterior, como antes (#93). «Inicio» del menú vuelve hasta Inicio, como hacía «← Inicio»: desde ahí, «atrás» sale de la aplicación.
 - **Con algo a medias**, como un parte empezado, elegir otra opción pregunta antes, igual que «atrás».
 
 Qué opciones ve cada perfil está en `src/menu.ts`. La base de datos comprueba los permisos igualmente.
+
+## La barra de abajo, en el móvil
+
+En el móvil, cada pantalla enseña su contenido, y lo que se puede hacer con él va en una barra abajo, al alcance del pulgar (#131). Lo que pasa a la barra no se repite en la pantalla. En el ordenador no hay barra: todo sigue como antes.
+
+| Pantalla | Barra (en **negrita**, la principal) |
+|---|---|
+| Inicio | Buscar · **Registrar parte** |
+| Archivo | Buscar · Organizar · Caducados · Papelera |
+| Archivo, con una ficha abierta | Cerrar · Eliminar · **Descargar** |
+| Papelera | Documentos |
+| Partes | Instalación · **Registrar parte** |
+| Partes, con una ficha abierta | Cerrar · **Certificado** |
+| Subir | Elegir PDF · **Guardar** |
+| Faltan | Descargar CSV · **Subir documento** |
+| Registrar parte | Foto · Certificado · **Enviar parte** |
+| Configuración | Sección · **Añadir…** (cambia con la sección) |
+
+- **Como mucho 4 botones**, con icono y texto. La principal va a la derecha, en verde y más ancha.
+- **Cada perfil ve lo suyo:** «Registrar parte», todos menos la consulta; la Papelera, Eliminar y «Subir documento», solo la administración; «Certificado» en Registrar parte, la administración y las empresas. En Faltan, sin «Subir documento», la principal es «Descargar CSV».
+- **«Caducados»** se queda marcado mientras filtra, y arriba se dice qué se está viendo, con «Quitar». Lo mismo **«Certificado»** en Registrar parte mientras el parte lleva uno: al pulsarlo otra vez, se quita.
+- **Eliminar** sigue preguntando: la barra pasa a «No · Sí, a la papelera», y el foco va a «No».
+- **Lo secundario va en una hoja que sube desde abajo:** cómo organizar el Archivo, la instalación de Partes y la sección de Configuración. Es un diálogo: el foco se queda dentro, y se cierra con Escape, con «Listo», tocando fuera o al elegir.
+- **No tapa nada:** la barra va después del contenido y se queda pegada abajo al bajar. Al final de la página, lo último se ve entero. Respeta la zona de abajo del móvil.
+- **«Buscar»**, en Inicio, abre el Archivo con el buscador listo para escribir.
+
+**Cómo está hecho.** La barra es un hueco en el marco (`Inicio.tsx`), pero sus botones los pone cada pantalla con `<Acciones>`, que los lleva al hueco con `createPortal`. Así cada botón se queda junto a su lógica: si hay una ficha abierta, si se está enviando… En el ordenador no hay hueco, y `<Acciones>` no pinta nada. Está en `src/Acciones.tsx`. «Foto», «Certificado» y «Elegir PDF» siguen siendo un `<input type="file">` dentro de su etiqueta, para que cualquier móvil abra su selector.
 
 ## Inicio
 
@@ -33,7 +60,7 @@ Al entrar, cada persona ve lo que le toca, de arriba abajo:
 - **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes». Al tocar uno se abre su ficha en [Partes](#partes), y «Ver todos los partes» lleva a la lista entera.
 - **Documentación que falta:** cuántos documentos faltan, con un botón al informe de huecos.
 
-Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. La guarda y las empresas tienen «Registrar parte» arriba y grande.
+Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. En el ordenador, la guarda y las empresas tienen «Registrar parte» arriba y grande. En el móvil está abajo, en la barra.
 
 No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
 
@@ -43,7 +70,7 @@ Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red p
 
 Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos los perfiles los consultan; nadie los cambia ni los borra.
 
-- **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre.
+- **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre. En el móvil se elige en una hoja, y «Registrar parte», en la barra, abre el formulario con esa instalación.
 - **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
 - **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
 - **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar» la cierra y deja el foco en su fila.

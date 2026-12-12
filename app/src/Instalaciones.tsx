@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Anadir } from './Acciones.tsx'
-import { mensajeError, SIN_RED } from './archivo.ts'
+import { mensajeError } from './archivo.ts'
+import { enSuSitio, NUEVA } from './fichas.ts'
+import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
 import {
   borradorDe, type Borrador, borrar, cuenta, type Datos, EMPRESA_NUEVA, enlaceQR, type Estado, faltaEnAno, guardar,
   type Instalacion, leerInstalaciones, NOMBRE_ESTADO, porTipo,
@@ -12,63 +14,70 @@ type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'e
 
 const MARCA: Record<Estado, string> = { activa: 'ok', 'por-confirmar': 'aviso', 'fuera-de-servicio': 'crit', 'no-aplica': '' }
 
-/** Configuración › Instalaciones: lo que hay en el edificio. Solo la ve la administración. */
+/**
+ * Configuración › Instalaciones: lo que hay en el edificio. Solo la ve la administración.
+ * Cada una abre su ficha debajo, en la lista (#123), con sus revisiones previstas dentro.
+ */
 export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
-  // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
-  const [abierta, setAbierta] = useState<Instalacion | 'nueva' | null>(null)
-  const [ocupado, setOcupado] = useState(false)
-  const [aviso, setAviso] = useState('')
-  const [error, setError] = useState('')
+  const ficha = useFicha('instalacion', { alHacer: () => setIntento(n => n + 1) })
 
   useEffect(() => {
     let vigente = true
     leerInstalaciones(supabase).then(
-      datos => {
-        if (!vigente) return
-        setCarga({ paso: 'listo', datos })
-        // La que está abierta se queda con sus datos al día: por ejemplo, cuántas revisiones tiene ahora.
-        setAbierta(a => a && a !== 'nueva' ? datos.instalaciones.find(i => i.id === a.id) ?? a : a)
-      },
+      datos => vigente && setCarga({ paso: 'listo', datos }),
       (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
   }, [supabase, intento])
 
-  function abrir(cual: Instalacion | 'nueva' | null) {
-    setAviso('')
-    setError('')
-    setAbierta(cual)
-  }
-
-  /** Hace un cambio. Si sale bien, vuelve a la lista al día. Si falla, deja el formulario como estaba. */
-  async function hacer(cambio: () => Promise<void>, hecho: string) {
-    setOcupado(true)
-    setError('')
-    try {
-      await cambio()
-      abrir(null)
-      setAviso(hecho)
-      setIntento(n => n + 1)
-    } catch (e) {
-      setError(mensajeError(e as Error, SIN_RED))
-    } finally {
-      setOcupado(false)
-    }
-  }
-
   const datos = carga.paso === 'listo' ? carga.datos : null
+  const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
+
+  /**
+   * La ficha de una instalación: sus datos, sus revisiones previstas, el enlace de su QR y, si no tiene documentos ni partes,
+   * borrarla. `grupo` son las de su tipo: si se borra, el aviso sale en su sitio.
+   */
+  function fichaDe(datos: Datos, i: Instalacion, grupo: Instalacion[]) {
+    return (
+      <div className="ficha">
+        <Formulario instalacion={i} datos={datos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+          alGuardar={b => ficha.hacer(() => guardar(supabase, datos.edificio, b, i.id), `Guardado: ${b.nombre.trim()}.`, { fila: i.id })} />
+        {error}
+        {/* Al cambiar sus revisiones, se vuelve a leer la lista, para que la fila cuente las que tiene ahora. */}
+        <Revisiones supabase={supabase} edificio={datos.edificio} instalacion={i} avisar={ficha.cambiado}
+          alCambiar={() => setIntento(n => n + 1)} />
+        <div className="pila">
+          <p className="peq">
+            Enlace para su código QR: <span className="nombre">{enlaceQR(i.id)}</span>
+          </p>
+          {i.documentos + i.partes === 0
+            ? (
+              <div>
+                <button className="btn peligro" disabled={ficha.ocupado}
+                  onClick={() => confirm(`¿Borrar «${i.nombre}»?${i.revisiones > 0
+                    ? ` También se borrarán sus ${cuenta(i.revisiones, 'revisión prevista', 'revisiones previstas')}.` : ''}`)
+                    && ficha.hacer(() => borrar(supabase, i.id), `Borrada: ${i.nombre}.`, enSuSitio(grupo.map(x => x.id), i.id))}>
+                  Borrar instalación
+                </button>
+              </div>
+            )
+            : (
+              <p className="suave peq">
+                Tiene {[
+                  i.documentos > 0 && cuenta(i.documentos, 'documento', 'documentos'),
+                  i.partes > 0 && cuenta(i.partes, 'parte', 'partes'),
+                ].filter(Boolean).join(' y ')}, así que no se puede borrar. Si ya no se usa, márcala como «Fuera de servicio» o «No aplica».
+              </p>
+            )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <>
-      {abierta !== null && (
-        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Instalaciones</button></div>
-      )}
-
-      {aviso && <p className="hecho" role="status">{aviso}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-
       {carga.paso === 'cargando' && <p className="suave">Cargando las instalaciones…</p>}
 
       {carga.paso === 'error' && (
@@ -78,94 +87,68 @@ export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
         </>
       )}
 
-      {datos && abierta === null && (
+      {datos && (
         <>
           <p className="suave">Lo que hay en el edificio. Todas salen en el formulario de parte, menos las que «no aplican».</p>
-          <Anadir nombre="Añadir instalación" onClick={() => abrir('nueva')} />
+          {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
+          {ficha.abierta !== NUEVA && <Anadir nombre="Añadir instalación" onClick={() => ficha.abrir(NUEVA)} />}
+          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          {/* La nueva aún no tiene fila: su ficha va arriba de la lista. */}
+          {ficha.abierta === NUEVA && (
+            <div className="ficha">
+              <Formulario instalacion={null} datos={datos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                alGuardar={b => ficha.hacer(() => guardar(supabase, datos.edificio, b), `Añadida: ${b.nombre.trim()}.`)} />
+              {error}
+            </div>
+          )}
           {datos.instalaciones.length === 0 && <p className="lista vacio">Todavía no hay instalaciones.</p>}
           {porTipo(datos.instalaciones, datos.tipos).map(grupo => (
             <section key={grupo.tipo} className="pila" aria-labelledby={`tipo-${grupo.tipo}`}>
               <h2 id={`tipo-${grupo.tipo}`}>{grupo.nombre}</h2>
               <ul className="lista" aria-label={grupo.nombre}>
                 {grupo.instalaciones.map(i => (
-                  <li key={i.id} className="item est">
-                    <div>
-                      <b>{i.nombre}</b>
-                      <span className="suave peq">
-                        {[
-                          datos.empresas.find(e => e.id === i.empresa)?.nombre ?? 'Sin empresa',
-                          i.ubicacion,
-                          cuenta(i.documentos, 'documento', 'documentos'),
-                          cuenta(i.partes, 'parte', 'partes'),
-                          cuenta(i.revisiones, 'revisión', 'revisiones'),
-                        ].filter(Boolean).join(' · ')}
-                      </span>
-                      <span><span className={`chip ${MARCA[i.estado]}`}>{NOMBRE_ESTADO[i.estado]}</span></span>
-                    </div>
-                    <button className="btn" onClick={() => abrir(i)} aria-label={`Editar ${i.nombre}`}>Editar</button>
-                  </li>
+                  <Fila key={i.id} id={ficha.idFila(i.id)} abierta={ficha.abierta === i.id} hecho={ficha.hechoEn(i.id)}
+                    alternar={() => ficha.abrir(i.id)} ficha={ficha.abierta === i.id && fichaDe(datos, i, grupo.instalaciones)}>
+                    <b>{i.nombre}</b>
+                    <span className="suave peq">
+                      {[
+                        datos.empresas.find(e => e.id === i.empresa)?.nombre ?? 'Sin empresa',
+                        i.ubicacion,
+                        cuenta(i.documentos, 'documento', 'documentos'),
+                        cuenta(i.partes, 'parte', 'partes'),
+                        cuenta(i.revisiones, 'revisión', 'revisiones'),
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                    <span><span className={`chip ${MARCA[i.estado]}`}>{NOMBRE_ESTADO[i.estado]}</span></span>
+                  </Fila>
                 ))}
               </ul>
             </section>
           ))}
         </>
       )}
-
-      {datos && abierta !== null && (
-        <Formulario
-          instalacion={abierta === 'nueva' ? null : abierta} datos={datos} ocupado={ocupado}
-          alGuardar={b => abierta === 'nueva'
-            ? hacer(() => guardar(supabase, datos.edificio, b), `Añadida: ${b.nombre.trim()}.`)
-            : hacer(() => guardar(supabase, datos.edificio, b, abierta.id), `Guardado: ${b.nombre.trim()}.`)}
-        />
-      )}
-
-      {datos && abierta !== null && abierta !== 'nueva' && (
-        <Revisiones supabase={supabase} edificio={datos.edificio} instalacion={abierta} alCambiar={() => setIntento(n => n + 1)} />
-      )}
-
-      {datos && abierta !== null && abierta !== 'nueva' && (
-        <div className="pila">
-          <p className="peq">
-            Enlace para su código QR: <span className="nombre">{enlaceQR(abierta.id)}</span>
-          </p>
-          {abierta.documentos + abierta.partes === 0
-            ? (
-              <div>
-                <button className="btn peligro" disabled={ocupado}
-                  onClick={() => confirm(`¿Borrar «${abierta.nombre}»?${abierta.revisiones > 0
-                    ? ` También se borrarán sus ${cuenta(abierta.revisiones, 'revisión prevista', 'revisiones previstas')}.` : ''}`)
-                    && hacer(() => borrar(supabase, abierta.id), `Borrada: ${abierta.nombre}.`)}>
-                  Borrar instalación
-                </button>
-              </div>
-            )
-            : (
-              <p className="suave peq">
-                Tiene {[
-                  abierta.documentos > 0 && cuenta(abierta.documentos, 'documento', 'documentos'),
-                  abierta.partes > 0 && cuenta(abierta.partes, 'parte', 'partes'),
-                ].filter(Boolean).join(' y ')}, así que no se puede borrar. Si ya no se usa, márcala como «Fuera de servicio» o «No aplica».
-              </p>
-            )}
-        </div>
-      )}
     </>
   )
 }
 
-/** Los datos de una instalación. Sin `instalacion`, es una nueva. */
-function Formulario({ instalacion, datos, ocupado, alGuardar }: {
+/**
+ * Los datos de una instalación. Sin `instalacion`, es una nueva, y lleva título: va arriba de la lista.
+ * La de una que ya existe va debajo de su fila, que ya dice cuál es.
+ */
+function Formulario({ instalacion, datos, ocupado, avisar, alGuardar, alCancelar }: {
   instalacion: Instalacion | null
   datos: Datos
   ocupado: boolean
+  avisar: Avisar
   alGuardar: (b: Borrador) => void
+  alCancelar: () => void
 }) {
   const [b, setB] = useState(() => borradorDe(instalacion ?? undefined))
+  useCambios(b, avisar)
   const cambiar = (cambios: Partial<Borrador>) => setB(previo => ({ ...previo, ...cambios }))
   const cambiarEmpresa = (cambios: Partial<Borrador['empresaNueva']>) =>
     setB(previo => ({ ...previo, empresaNueva: { ...previo.empresaNueva, ...cambios } }))
-  // El botón que abrió el formulario ya no está: el foco pasa al título, para quien usa teclado o lector.
+  // Una nueva se abre arriba, lejos de «Añadir» si está en la barra de abajo: el foco pasa a su título.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), [])
   const ano = useRef<HTMLInputElement>(null)
@@ -186,8 +169,9 @@ function Formulario({ instalacion, datos, ocupado, alGuardar }: {
   )
 
   return (
-    <form className="ficha" onSubmit={enviar} aria-labelledby="titulo-instalacion">
-      <h2 id="titulo-instalacion" ref={titulo} tabIndex={-1}>{instalacion ? instalacion.nombre : 'Añadir instalación'}</h2>
+    <form className="pila" onSubmit={enviar}
+      {...(instalacion ? { 'aria-label': `Editar ${instalacion.nombre}` } : { 'aria-labelledby': 'titulo-instalacion' })}>
+      {!instalacion && <h2 id="titulo-instalacion" ref={titulo} tabIndex={-1}>Añadir instalación</h2>}
       <div className="campos">
         <label className="campo">
           Nombre
@@ -257,10 +241,11 @@ function Formulario({ instalacion, datos, ocupado, alGuardar }: {
         Notas (opcional)
         <textarea name="notas" value={b.notas} onChange={e => cambiar({ notas: e.target.value })} />
       </label>
-      <div>
+      <div className="fila">
         <button className="btn prim" disabled={ocupado}>
           {ocupado ? 'Guardando…' : instalacion ? 'Guardar cambios' : 'Añadir instalación'}
         </button>
+        <button type="button" className="btn" disabled={ocupado} onClick={alCancelar}>Cancelar</button>
       </div>
     </form>
   )

@@ -255,6 +255,16 @@ export async function leerDatosParte(supabase: SupabaseClient): Promise<{ instal
 export type FilaParte = ReturnType<typeof filaParte>
 
 /**
+ * Una señal que corta la petición a los `ms` milisegundos. Hace lo que `AbortSignal.timeout`, que no existe
+ * en Safari 15 ni en Chrome 102 o anteriores. Allí fallaba en cada envío y el parte se quedaba pendiente para siempre.
+ */
+function cortarA(ms: number): AbortSignal {
+  const control = new AbortController()
+  setTimeout(() => control.abort(), ms)
+  return control.signal
+}
+
+/**
  * Envía el parte: antes su certificado, si lo lleva, y después sus fotos. Si el parte ya había llegado
  * (el mismo identificador), la base de datos no hace nada: `on conflict do nothing`. Con el certificado
  * y las fotos pasa lo mismo en la función «archivos».
@@ -283,7 +293,7 @@ export async function enviarParte(
       // Con una raya de cobertura, una petición puede quedarse colgada. A los 20 segundos se da por no llegada.
       // Si en realidad llegó, reenviarla no duplica nada.
       const { error } = await supabase.from('partes').upsert(fila, { onConflict: 'id', ignoreDuplicates: true })
-        .abortSignal(AbortSignal.timeout(20_000))
+        .abortSignal(cortarA(20_000))
       if (error) return clasificar(error)
     } catch {
       // Sin red, la librería a veces lanza en vez de devolver el error.

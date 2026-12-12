@@ -45,6 +45,18 @@ describe('leerConfiguracion', () => {
     expect(() => leerConfiguracion(env)).toThrow('no es una dirección válida')
   })
 
+  it('funciona en los navegadores que no tienen URL.canParse, como Safari 16', () => {
+    const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse')!
+    Reflect.deleteProperty(URL, 'canParse')
+    try {
+      expect(leerConfiguracion({ VITE_SUPABASE_URL: url, VITE_SUPABASE_CLAVE_PUBLICA: 'sb_publishable_inventada' }).url).toBe(url)
+      expect(() => leerConfiguracion({ VITE_SUPABASE_URL: 'tu-proyecto', VITE_SUPABASE_CLAVE_PUBLICA: 'sb_publishable_inventada' }))
+        .toThrow('no es una dirección válida')
+    } finally {
+      Object.defineProperty(URL, 'canParse', canParse)
+    }
+  })
+
   it('rechaza la clave de servicio', () => {
     const env = { VITE_SUPABASE_URL: url, VITE_SUPABASE_CLAVE_PUBLICA: 'sb_secret_inventada' }
     expect(() => leerConfiguracion(env)).toThrow('clave de servicio')

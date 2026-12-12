@@ -73,7 +73,7 @@ Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos 
 - **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre. En el móvil se elige en una hoja, y «Registrar parte», en la barra, abre el formulario con esa instalación.
 - **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
 - **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
-- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar» la cierra y deja el foco en su fila.
+- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar», o tocar otra vez la fila, la cierra y deja el foco en su fila. Es la forma de todas las listas: ver [Listas con ficha](#listas-con-ficha).
 - **El certificado** se descarga como en el Archivo.
 - **Las fotos** se ven en miniatura. Al tocar una se ve en grande, en un diálogo que se cierra con «Cerrar», Escape, «atrás» o tocando fuera. Sin cobertura, la foto que no baja se dice y se puede reintentar.
 
@@ -134,11 +134,24 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
+## Listas con ficha
+
+En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**, dentro de la lista (#122, #123): el Archivo, Partes y las listas de Configuración. Así, con muchas filas, no hay que volver arriba para ver la ficha ni bajar otra vez para seguir.
+
+- **La fila es un botón**, con `aria-expanded`. La abierta se ve marcada con algo más que el color: negrita y la flecha hacia arriba.
+- **Solo una abierta a la vez.** Al abrir otra, la anterior se cierra. Tocar la fila abierta la cierra.
+- **Al abrirla**, la pantalla la trae a la vista con `scrollIntoView({ block: 'nearest' })`: si ya se ve, no se mueve. En el móvil deja sitio a la barra de arriba y a la de abajo.
+- **Al cerrarla o guardar**, la lista sigue donde estaba, con el foco en la fila. El aviso de «Guardado» sale debajo de ella, no arriba del todo. Si se ha borrado, el aviso sale en su sitio.
+- **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
+- **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
+
+Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.
+
 ## Configuración
 
 Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, abajo en el menú. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
 
-Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo.
+Cada fila abre su ficha debajo, como en todas las listas: ver [Listas con ficha](#listas-con-ficha). Las revisiones previstas, que van dentro de la ficha de su instalación, también. Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo: solo se pregunta al abrir otra ficha.
 
 ### Instalaciones
 
@@ -289,6 +302,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
 | `src/Partes.tsx` y `src/partes.ts` | La pantalla Partes: la lista por páginas, la ficha y las fotos |
 | `src/UltimosPartes.tsx` | Una lista de partes, la de Inicio y la de Partes |
+| `src/Fila.tsx` y `src/fichas.ts` | Las listas que abren la ficha debajo de cada fila: `Fila`, `useFicha` y dónde va el aviso |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |

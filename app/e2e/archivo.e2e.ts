@@ -1,7 +1,7 @@
 // Tarea 1.9 (issue #78): el Archivo y la Papelera.
 import { readFile } from 'node:fs/promises'
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { abrir, irA, menu, SUPABASE, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, barra, irA, menu, SUPABASE, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -103,7 +103,8 @@ test('la guarda ve el Archivo y descarga, pero no manda nada a la papelera ni la
 
 test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su ficha', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
-  // Con las dos que ya hay, 12. En el móvil, los grupos ocupan más de una pantalla y la ficha va debajo.
+  // Con las dos que ya hay, 12. Antes, en el móvil, los grupos ocupaban más de una pantalla y la ficha iba debajo.
+  // Ahora los grupos van en la hoja «Organizar», pero la ficha tiene que seguir viéndose al pulsar.
   for (let n = 1; n <= 10; n++) supabase.instalaciones.push({ id: `i-${n}`, nombre: `Instalación ficticia ${n}` })
   await supabase.instalar(context)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -120,9 +121,9 @@ test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su fi
   await documento.click()
   await expect(ficha).toBeInViewport({ ratio: 1 })
 
-  // Al eliminarlo, el aviso también se ve sin mover la pantalla.
-  await ficha.getByRole('button', { name: 'Eliminar' }).click()
-  await ficha.getByRole('button', { name: 'Sí, a la papelera' }).click()
+  // Al eliminarlo desde la barra, el aviso también se ve sin mover la pantalla.
+  await barra(page).getByRole('button', { name: 'Eliminar' }).click()
+  await barra(page).getByRole('button', { name: 'Sí, a la papelera' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'está en la papelera' })).toBeInViewport({ ratio: 1 })
 })
 

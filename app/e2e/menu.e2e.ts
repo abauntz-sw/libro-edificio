@@ -142,12 +142,4 @@ test.describe('en el móvil', () => {
     await expect(page.getByRole('banner')).toContainText('Archivo')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
-
-  test('arriba, «+» registra un parte, salvo donde ya hay un botón para hacerlo', async ({ page, context }) => {
-    await entrarComo(page, context, 'admin')
-    const mas = page.getByRole('banner').getByRole('button', { name: 'Registrar parte' })
-    await mas.click()
-    await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
-    await expect(mas).toHaveCount(0)
-  })
 })

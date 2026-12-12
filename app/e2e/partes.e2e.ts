@@ -2,7 +2,7 @@
 // con su ficha, sus fotos y su certificado. Qué partes recibe cada perfil lo decide la base de datos
 // (lo comprueba comprobar.mjs: «empresa no ve partes ajenos»); aquí se prueba lo que enseña la pantalla.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { abrir, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, barra, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -91,29 +91,30 @@ test('la administración ve los partes de todas las instalaciones o de una, de 2
 
   // Los 20 más nuevos, con la instalación en cada fila. Primero el de la caldera, con su certificado.
   await expect(filas(page, 'Partes')).toHaveCount(20)
-  await expect(page.getByText('Los 20 más recientes', { exact: true })).toBeVisible()
+  await expect(page.getByText('Los 20 más recientes · todas las instalaciones', { exact: true })).toBeVisible()
   await expect(filas(page, 'Partes').first()).toContainText('Purga del circuito y ajuste de presión.')
   await expect(filas(page, 'Partes').first()).toContainText('Calefacción y agua caliente')
   await expect(filas(page, 'Partes').first()).toContainText('Con certificado')
   await page.getByRole('button', { name: 'Ver más partes' }).click()
   await expect(filas(page, 'Partes')).toHaveCount(31)
-  await expect(page.getByText('31 partes', { exact: true })).toBeVisible()
+  await expect(page.getByText('31 partes · todas las instalaciones', { exact: true })).toBeVisible()
   await expect(filas(page, 'Partes').last()).toContainText('Comprobación rutinaria 25.')
   await expect(page.getByRole('button', { name: 'Ver más partes' })).toHaveCount(0)
 
-  // Los de una instalación, sin repetir su nombre en cada fila.
-  await page.getByLabel('Instalación').selectOption({ label: 'Protección contra incendios' })
-  await expect(page.getByText('3 partes', { exact: true })).toBeVisible()
+  // Los de una instalación, sin repetir su nombre en cada fila. En el móvil se elige en una hoja, desde la barra.
+  await barra(page).getByRole('button', { name: 'Instalación' }).click()
+  await page.getByRole('dialog', { name: 'Instalación' }).getByRole('button', { name: 'Protección contra incendios' }).click()
+  await expect(page.getByText('3 partes · Protección contra incendios', { exact: true })).toBeVisible()
   await expect(filas(page, 'Partes')).toHaveCount(3)
   await expect(filas(page, 'Partes').first()).not.toContainText('Protección contra incendios')
   await expect(fila(page, 'Revisión anual de extintores.')).toContainText('Cierra: Revisión anual por empresa mantenedora')
 
-  // Su ficha se abre debajo y se cierra; el foco vuelve a su fila.
+  // Su ficha se abre debajo y se cierra con «Cerrar», en la barra; el foco vuelve a su fila.
   await fila(page, 'Revisión anual de extintores.').click()
   await expect(fila(page, 'Revisión anual de extintores.')).toHaveAttribute('aria-expanded', 'true')
   await expect(ficha(page)).toContainText('Extintores Ficticios SL')
   await expect(ficha(page).getByRole('definition').filter({ hasText: 'No lleva' })).toBeVisible()
-  await ficha(page).getByRole('button', { name: 'Cerrar' }).click()
+  await barra(page).getByRole('button', { name: 'Cerrar' }).click()
   await expect(ficha(page)).toBeHidden()
   await expect(fila(page, 'Revisión anual de extintores.')).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
@@ -131,7 +132,7 @@ test('una empresa abre desde Inicio todos los partes y descarga el certificado d
   await expect(ficha(page)).toContainText('Revisión de la caldera')
 
   const descarga = page.waitForEvent('download')
-  await ficha(page).getByRole('button', { name: 'Descargar el certificado' }).click()
+  await barra(page).getByRole('button', { name: 'Certificado' }).click()
   expect((await descarga).suggestedFilename()).toBe('scan0015.pdf')
   expect(supabase.bajados).toEqual(['d-caldera'])
 })

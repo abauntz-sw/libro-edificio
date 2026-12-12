@@ -211,6 +211,17 @@ describe('enviarParte', () => {
     expect(await enviarParte(supabase, fila, certificado)).toEqual({ tipo: 'sin-conexion' })
     expect(llegadas).toEqual(['certificado c1'])
   })
+  it('se envía también en los navegadores que no tienen AbortSignal.timeout, como Safari 15', async () => {
+    const timeout = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout')!
+    Reflect.deleteProperty(AbortSignal, 'timeout')
+    try {
+      const { supabase, llegadas } = supabaseDeMentira()
+      expect(await enviarParte(supabase, filaParte('p3', listo, undefined, hoy))).toEqual({ tipo: 'enviado' })
+      expect(llegadas).toEqual(['parte p3'])
+    } finally {
+      Object.defineProperty(AbortSignal, 'timeout', timeout)
+    }
+  })
   it('sin certificado, solo el parte', async () => {
     const { supabase, llegadas } = supabaseDeMentira()
     await enviarParte(supabase, filaParte('p2', listo, undefined, hoy))

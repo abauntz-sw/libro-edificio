@@ -269,6 +269,31 @@ button.item:hover { background: var(--sup2); }
 .btn.peligro { color: var(--crit); border-color: var(--crit); }
 .vacio { padding: 24px 14px; color: var(--suave); text-align: center; }
 
+/* Partes (#80): la ficha se abre debajo de su fila, dentro de la lista, sin caja propia. */
+button.item[aria-expanded="true"] { background: var(--pino-sua); }
+/* El filtro de instalación: en el ordenador no hace falta que ocupe todo el ancho. */
+.campo.filtro { max-width: 420px; }
+.lista > li > .ficha { border: 0; border-top: 1px solid var(--linea); border-radius: 0; }
+.ficha .frase { font-size: 18px; overflow-wrap: anywhere; }
+/* Las fotos de la ficha: miniaturas que se tocan para verlas en grande. */
+.miniatura { display: block; padding: 0; border: 0; background: none; border-radius: 4px; cursor: zoom-in; }
+.miniatura.vacia {
+  width: 80px; height: 80px; display: grid; place-items: center; padding: 4px; cursor: default;
+  border: 1px dashed var(--linea); color: var(--suave); font-size: 13px; text-align: center;
+}
+/* La foto en grande: el diálogo del navegador, por encima de todo, con el fondo oscurecido. */
+.foto-grande {
+  padding: 12px; border: 1px solid var(--linea); border-radius: 4px; background: var(--sup); color: var(--fg);
+  max-width: min(96vw, 1200px); max-height: 96dvh;
+}
+.foto-grande[open] { display: grid; gap: 10px; }
+.foto-grande h1 { font: 600 18px/1.2 var(--cuerpo); }
+.foto-grande img { display: block; max-width: 100%; max-height: calc(96dvh - 90px); margin-inline: auto; object-fit: contain; }
+.foto-grande::backdrop { background: rgb(0 0 0 / .75); }
+/* Sin esto, al deslizar sobre la foto o el fondo se movería la pantalla de detrás. */
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+
 /* Inicio (#111): avisos, próximas revisiones, últimos partes y lo que falta, una sección debajo de otra. */
 .seccion { margin-top: 12px; }
 /* Las marcas de una fila, una encima de otra: el tipo de parte y, si es suyo, «Tuyo». */

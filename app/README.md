@@ -10,10 +10,10 @@ Todas las pantallas se eligen en el menú. Es una propuesta sobre la del #124: e
 
 | Perfil | Opciones |
 |---|---|
-| Administración | Inicio · Archivo · Subir · Faltan · Registrar parte, y abajo Configuración |
-| Guarda | Inicio · Archivo · Faltan · Registrar parte |
-| Empresa | Inicio · Tus documentos · Subir · Registrar parte |
-| Consulta | Inicio · Archivo · Faltan |
+| Administración | Inicio · Archivo · Partes · Subir · Faltan · Registrar parte, y abajo Configuración |
+| Guarda | Inicio · Archivo · Partes · Faltan · Registrar parte |
+| Empresa | Inicio · Tus documentos · Partes · Subir · Registrar parte |
+| Consulta | Inicio · Archivo · Partes · Faltan |
 
 - **En el ordenador** está siempre a la izquierda. El botón de arriba lo pliega y deja solo los iconos. El navegador lo recuerda.
 - **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está y, para quien registra partes, un «+».
@@ -30,7 +30,7 @@ Al entrar, cada persona ve lo que le toca, de arriba abajo:
 
 - **Avisos:** documentos y revisiones vencidos, en rojo y primero, y los que vencen en los próximos 30 días. Los 30 días son la constante `DIAS_AVISO_INICIO` de `resumen.ts`. Sale de la vista `avisos`, que trae cada aviso con su instalación.
 - **Próximas revisiones:** las 5 siguientes desde hoy, aunque falten más de 30 días. Las que no tienen fecha (periodicidad por definir) no salen.
-- **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes».
+- **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes». Al tocar uno se abre su ficha en [Partes](#partes), y «Ver todos los partes» lleva a la lista entera.
 - **Documentación que falta:** cuántos documentos faltan, con un botón al informe de huecos.
 
 Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. La guarda y las empresas tienen «Registrar parte» arriba y grande.
@@ -38,6 +38,21 @@ Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte
 No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
 
 Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red pero la lectura falla, también, con el aviso «No se ha podido leer lo de ahora». Qué está vencido se calcula con la fecha de hoy, así que lo guardado ayer se lee bien hoy.
+
+## Partes
+
+Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos los perfiles los consultan; nadie los cambia ni los borra.
+
+- **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre.
+- **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
+- **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
+- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar» la cierra y deja el foco en su fila.
+- **El certificado** se descarga como en el Archivo.
+- **Las fotos** se ven en miniatura. Al tocar una se ve en grande, en un diálogo que se cierra con «Cerrar», Escape, «atrás» o tocando fuera. Sin cobertura, la foto que no baja se dice y se puede reintentar.
+
+No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo que ve. Una empresa solo recibe los partes de sus instalaciones.
+
+Las fotos se piden a la función `archivos` con `fetch`, no con `supabase.functions.invoke` como los documentos: la librería solo entrega como archivo un PDF o un `application/octet-stream`, y una foto (`image/jpeg`) la leería como texto y la estropearía. Ver `bajarFoto` en `src/partes.ts`.
 
 ## Subir documentos
 
@@ -237,6 +252,8 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/Inicio.tsx` | Lo que se ve al entrar: el menú y la pantalla elegida, y el historial para «atrás» |
 | `src/Menu.tsx` | El menú lateral, y el de la persona con «Cerrar sesión» |
 | `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
+| `src/Partes.tsx` y `src/partes.ts` | La pantalla Partes: la lista por páginas, la ficha y las fotos |
+| `src/UltimosPartes.tsx` | Una lista de partes, la de Inicio y la de Partes |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |

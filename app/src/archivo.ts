@@ -221,6 +221,16 @@ export async function bajarDocumento(supabase: SupabaseClient, id: string): Prom
   return respuesta.data
 }
 
+/** Guarda en el aparato un PDF ya bajado, con su nombre. Si el nombre no acaba en .pdf, se le pone. */
+export function guardarPdf(archivo: Blob, nombre: string) {
+  const enlace = document.createElement('a')
+  enlace.href = URL.createObjectURL(archivo)
+  enlace.download = /\.pdf$/i.test(nombre) ? nombre : `${nombre}.pdf`
+  enlace.click()
+  // Se suelta un poco después: si se suelta en el acto, algún navegador corta la descarga.
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 10_000)
+}
+
 /** Lo que dice una función cuando falla: «No se encuentra ese documento», por ejemplo. `que` es por si no dice nada. */
 export async function motivoFuncion(error: unknown, que = 'No se ha podido bajar el documento'): Promise<string> {
   const respuesta: unknown = (error as { context?: unknown } | null)?.context

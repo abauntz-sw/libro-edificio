@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { medidas } from '../src/fotos.ts'
 import {
-  type Borrador, borradorNuevo, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
-  formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, leerHoras, leerMateriales, loQueLleva,
+  type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
+  type FilaParte, formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, leerHoras, leerMateriales, loQueLleva,
   mueveRevision, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
@@ -140,6 +140,29 @@ describe('faltaEnParte', () => {
   it('las horas, si se escriben, tienen que ser un número', () => {
     expect(faltaEnParte({ ...listo, horas: 'dos' }, undefined, hoy, 'guarda')).toEqual({ motivo: expect.stringMatching(/1,5/), campo: 'horas' })
     expect(faltaEnParte({ ...listo, horas: '2,5' }, undefined, hoy, 'guarda')).toBeUndefined()
+  })
+})
+
+describe('borradorDeFila', () => {
+  it('devuelve lo que se rellenó: con él, filaParte da la misma fila', () => {
+    const b: Borrador = {
+      ...listo, fecha: ayer, instalacion: 'caldera', revision: 'r3', proxima: '2027-05-01',
+      tecnico: 'Técnico de Ejemplo', horas: '1,5', materiales: 'Válvula de purga\nJunta de goma',
+    }
+    const fila = filaParte('id-1', b, sinPeriodo)
+    expect(borradorDeFila(fila)).toEqual(b)
+    expect(filaParte('id-1', borradorDeFila(fila), sinPeriodo)).toEqual(fila)
+  })
+  it('las horas vuelven con coma, y sin horas queda vacío', () => {
+    expect(borradorDeFila(filaParte('id-1', { ...listo, horas: '2.25' }, undefined)).horas).toBe('2,25')
+    expect(borradorDeFila(filaParte('id-1', listo, undefined)).horas).toBe('')
+  })
+  it('un parte que guardó la versión anterior, sin técnico, horas ni materiales, los deja vacíos', () => {
+    const vieja = {
+      id: 'p1', instalacion_id: 'extintores', fecha: hoy, tipo: 'comprobacion', descripcion: 'Todo en orden',
+      revision_id: null, proxima_revision: null, certificado_id: null,
+    } as unknown as FilaParte
+    expect(borradorDeFila(vieja)).toEqual({ ...listo, revision: '', proxima: '' })
   })
 })
 

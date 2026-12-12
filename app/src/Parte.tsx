@@ -2,10 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Acceso } from './acceso.ts'
 import { Accion, AccionArchivo, Acciones, useConBarra } from './Acciones.tsx'
-import type { Cola } from './cola.ts'
+import type { Cola, Pendiente } from './cola.ts'
 import { comprimirFoto, MAX_FOTOS } from './fotos.ts'
 import {
-  type Borrador, borradorNuevo, type Campo, type Certificado, faltaEnParte, filaParte, type Foto, hoyLocal, type Instalacion,
+  type Borrador, borradorDeFila, borradorNuevo, type Campo, type Certificado, faltaEnParte, filaParte, type Foto, hoyLocal, type Instalacion,
   leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe,
   sumarMeses, tiposDe, tituloCertificado,
 } from './parte.ts'
@@ -61,8 +61,9 @@ function CampoTecnico({ campo, valor, obligatorio = false, cambiar }: {
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
  * En el móvil, «Foto», «Certificado» y «Enviar parte» van en la barra de abajo (#131).
+ * Con `rechazado`, corrige un parte que la base de datos no aceptó (#97): ver Pendientes.tsx.
  */
-export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger }: {
+export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger, rechazado, alCorregido, abierto }: {
   supabase: SupabaseClient
   authId: string
   acceso: Acceso
@@ -71,19 +72,36 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   instalacionInicial?: string
   /** Avisa de si salir con «atrás» perdería algo, y con qué pregunta. `null`: se puede salir sin preguntar. */
   proteger?: (pregunta: string | null) => void
+  /** Un parte rechazado que se va a corregir. El formulario empieza con todo lo que llevaba. */
+  rechazado?: Pendiente
+  /** El parte corregido ha llegado, o ha quedado guardado en el móvil en lugar del rechazado. */
+  alCorregido?: () => void
+  /** Avisa de qué parte está abierto: si se ha rechazado, se corrige aquí y Inicio no lo repite en su aviso. */
+  abierto?: (id: string) => void
 }) {
   const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
   const [deMemoria, setDeMemoria] = useState(false)
   const [errorDatos, setErrorDatos] = useState('')
-  const [b, setB] = useState<Borrador>(() => borradorNuevo())
+  // Al corregir un parte rechazado, el formulario empieza con lo que llevaba, y con su mismo identificador.
+  const [b, setB] = useState<Borrador>(() => rechazado ? borradorDeFila(rechazado.fila) : borradorNuevo())
   // El identificador se crea al empezar el parte. Si el envío falla y se repite, es el mismo: no se duplica.
-  const [id, setId] = useState(() => crypto.randomUUID())
+  const [id, setId] = useState(() => rechazado?.id ?? crypto.randomUUID())
   const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [enviado, setEnviado] = useState('')
   const [intento, setIntento] = useState(0)
-  const [cert, setCert] = useState<Elegido | null>(null)
-  const [fotos, setFotos] = useState<Foto[]>([])
+  const [cert, setCert] = useState<Elegido | null>(() => rechazado?.certificado
+    ? { id: rechazado.certificado.id, nombre: rechazado.certificado.nombre, copia: rechazado.certificado.archivo }
+    : null)
+  const [fotos, setFotos] = useState<Foto[]>(() => rechazado?.fotos ?? [])
+  // Al corregir: por qué se rechazó y, si el certificado llegó antes del rechazo, cuál es. Ese ya está en el Archivo
+  // y se queda con la fecha y la instalación con que llegó (#90). Después de enviar, el formulario vuelve a ser uno nuevo.
+  const [corrigiendo, setCorrigiendo] = useState(() => rechazado
+    ? { motivo: rechazado.rechazo ?? '', certificadoArchivado: rechazado.certificado ? null : rechazado.fila.certificado_id }
+    : null)
+  // Lo que había al abrirlo, para saber si se ha cambiado algo.
+  const [original] = useState(() => ({ b, fotos, cert }))
+  useEffect(() => { abierto?.(id) }, [id, abierto])
   // Cuántas fotos se están comprimiendo. Mientras tanto no se envía, para no dejar ninguna fuera.
   const [preparando, setPreparando] = useState(0)
   const conBarra = useConBarra()
@@ -106,17 +124,42 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     else setAviso('El código QR es de una instalación que no tienes a tu cargo. Elige una de la lista.')
   }, [datos, qrAplicado, instalacionInicial])
 
+  // Al corregir, con las instalaciones ya leídas: si la del parte o su revisión ya no están a cargo de la persona,
+  // se vacían y se dice. Si no, al enviar la revisión se quitaría sin avisar.
+  const [comprobado, setComprobado] = useState(false)
+  useEffect(() => {
+    if (!datos || comprobado || !corrigiendo) return
+    setComprobado(true)
+    if (!datos.instalaciones.some(i => i.id === b.instalacion)) {
+      setB(previo => ({ ...previo, instalacion: '', revision: '', proxima: '' }))
+      setAviso('La instalación de este parte ya no está a tu cargo. Elige otra.')
+    } else if (b.revision) {
+      const suyas = revisionesDe(datos.revisiones, b.instalacion, acceso.perfil, acceso.contactoId)
+      if (suyas.some(r => r.id === b.revision)) return
+      setB(previo => ({ ...previo, revision: '', proxima: '' }))
+      setAviso('La revisión de este parte ya no está a tu cargo: se enviará como otra intervención, o elige otra.')
+    }
+  }, [datos, comprobado, corrigiendo, b.instalacion, b.revision, acceso])
+
   const hoy = hoyLocal()
 
   // Con algo escrito o adjuntado, «atrás» pregunta antes de salir. La instalación sola no cuenta: la pone el QR.
-  const empezado = Boolean(
-    b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert
-    || b.fecha !== hoy || b.tecnico.trim() || b.horas.trim() || b.materiales.trim(),
-  )
+  // Al corregir, solo si se ha cambiado algo: sin cambios no se pierde nada, porque el parte sigue rechazado en Inicio.
+  const empezado = corrigiendo
+    ? b !== original.b || fotos !== original.fotos || cert !== original.cert
+    : Boolean(
+      b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert
+      || b.fecha !== hoy || b.tecnico.trim() || b.horas.trim() || b.materiales.trim(),
+    )
+  const pregunta = !empezado
+    ? null
+    : corrigiendo
+      ? 'Los cambios no se han enviado. Si sales, se pierden, y el parte sigue rechazado en Inicio. ¿Salir igualmente?'
+      : 'El parte no se ha enviado. Si sales, se pierde lo que has escrito. ¿Salir igualmente?'
   useEffect(() => {
-    proteger?.(empezado ? 'El parte no se ha enviado. Si sales, se pierde lo que has escrito. ¿Salir igualmente?' : null)
+    proteger?.(pregunta)
     return () => proteger?.(null)
-  }, [empezado, proteger])
+  }, [pregunta, proteger])
 
   const tipos = tiposDe(acceso.perfil)
   const revs = datos && b.instalacion ? revisionesDe(datos.revisiones, b.instalacion, acceso.perfil, acceso.contactoId) : []
@@ -124,6 +167,8 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   // Un parte con fecha anterior a la última vez que se hizo la revisión no la mueve: la base de datos no la hace retroceder.
   const mueve = revision !== undefined && mueveRevision(revision, b.fecha)
   const empresa = acceso.perfil === 'empresa'
+  // Un certificado que ya está en el Archivo no se cambia ni se añade otro: el parte lo sigue apuntando.
+  const adjunta = puedeAdjuntarCertificado(acceso.perfil) && !corrigiendo?.certificadoArchivado
 
   // Los campos que se pueden señalar al enviar. El técnico (salvo para las empresas) y las horas están plegados.
   const campos: Record<Campo, RefObject<HTMLInputElement | null>> = {
@@ -196,10 +241,16 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
       ? { id: cert.id, archivo: cert.copia, nombre: cert.nombre, titulo: tituloCertificado(b.tipo, instalacion), fecha: b.fecha, instalacion: b.instalacion }
       : undefined
     setEnviando(true)
-    const resultado = await cola.registrar(authId, filaParte(id, b, revision, certificado?.id ?? null), certificado, fotos)
+    const certificadoId = certificado?.id ?? corrigiendo?.certificadoArchivado ?? null
+    const resultado = await cola.registrar(authId, filaParte(id, b, revision, certificadoId), certificado, fotos)
     setEnviando(false)
     // Rechazado: se queda en el formulario para corregirlo. Con el mismo identificador, no se duplica.
     if (resultado.tipo === 'rechazado') { setAviso(resultado.motivo); return }
+    // Corregido: ha llegado, o ha quedado guardado en lugar del rechazado. El formulario vuelve a ser uno nuevo.
+    if (corrigiendo) {
+      setCorrigiendo(null)
+      alCorregido?.()
+    }
     const lleva = loQueLleva(Boolean(certificado), fotos.length)
     if (resultado.tipo === 'sin-conexion') {
       setEnviado(`Sin cobertura. El parte queda guardado en este móvil${lleva && `, con ${lleva},`} y se enviará solo cuando vuelva la conexión.`)
@@ -218,7 +269,13 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
 
   return (
     <div className="movil">
-      <h1>Registrar parte</h1>
+      <h1>{corrigiendo ? 'Corregir parte' : 'Registrar parte'}</h1>
+      {corrigiendo && (
+        <>
+          <p className="error">{corrigiendo.motivo}</p>
+          <p className="suave">Cambia lo que haga falta y vuelve a enviarlo. Si sales sin enviarlo, sigue en Inicio.</p>
+        </>
+      )}
 
       {errorDatos && (
         <>
@@ -338,7 +395,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
                   <input type="file" accept="image/*" multiple hidden onChange={elegirFotos} disabled={enviando} />
                 </label>
               )}
-              {puedeAdjuntarCertificado(acceso.perfil) && (
+              {adjunta && (
                 <>
                   <label className="btn" style={{ cursor: 'pointer' }}>
                     {cert ? `Certificado: ${cert.nombre}` : 'Añadir certificado'}
@@ -362,6 +419,9 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
             )}
             {cert?.error && <p className="error peq">{cert.error}</p>}
             {cert?.copia && <p className="suave peq">Se guardará en el Archivo como certificado de esta instalación.</p>}
+            {corrigiendo?.certificadoArchivado && (
+              <p className="suave peq">El certificado ya está en el Archivo. Se queda con la fecha y la instalación con que llegó.</p>
+            )}
           </div>
 
           {aviso && <p className="error" role="alert">{aviso}</p>}
@@ -373,7 +433,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
           <Acciones>
             <AccionArchivo icono="foto" nombre="Foto" accept="image/*" multiple alElegir={elegirFotos}
               disabled={enviando || fotos.length + preparando >= MAX_FOTOS} />
-            {puedeAdjuntarCertificado(acceso.perfil) && (cert
+            {adjunta && (cert
               ? <Accion icono="certificado" nombre="Certificado" pulsado disabled={enviando} onClick={() => setCert(null)} />
               : <AccionArchivo icono="certificado" nombre="Certificado" accept="application/pdf,.pdf" disabled={enviando}
                 alElegir={elegirCertificado} />)}

@@ -107,6 +107,26 @@ export function borradorNuevo(hoy = hoyLocal()): Borrador {
 }
 
 /**
+ * Lo que se había rellenado, sacado de la fila de un parte guardado en el móvil: para corregir uno rechazado.
+ * Las horas vuelven a escribirse con coma, y los materiales, uno por línea. Lo que guardó la versión
+ * anterior de la aplicación no lleva técnico, horas ni materiales: se quedan vacíos.
+ */
+export function borradorDeFila(fila: FilaParte): Borrador {
+  const horas = fila.horas ?? null
+  return {
+    fecha: fila.fecha,
+    instalacion: fila.instalacion_id,
+    revision: fila.revision_id ?? '',
+    tipo: fila.tipo,
+    descripcion: fila.descripcion,
+    proxima: fila.proxima_revision ?? '',
+    tecnico: fila.tecnico ?? '',
+    horas: horas === null ? '' : String(horas).replace('.', ','),
+    materiales: (fila.materiales ?? []).join('\n'),
+  }
+}
+
+/**
  * Si el parte mueve la revisión que cierra. Uno con fecha anterior a la última vez que se hizo, no:
  * la base de datos no deja que una revisión vaya hacia atrás (`actualizar_revision`).
  */

@@ -201,6 +201,29 @@ describe('Cola', () => {
     expect(almacen.datos.size).toBe(0)
   })
 
+  it('un parte rechazado que se corrige, con el mismo identificador, sustituye al rechazado al guardarse (#97)', async () => {
+    const almacen = almacenEnMemoria()
+    const s = servidor([{ tipo: 'rechazado', motivo: 'La fecha es posterior a hoy' }, { tipo: 'sin-conexion' }])
+    const cola = new Cola(almacen, s.enviar)
+    await cola.registrar('ana', fila('p1', '2026-11-18'))
+    expect((await cola.recuento('ana')).rechazados).toHaveLength(1)
+    // Corregido sin red: queda guardado en lugar del rechazado, ya sin motivo, y se enviará solo.
+    expect(await cola.registrar('ana', fila('p1', '2026-11-16'))).toEqual({ tipo: 'sin-conexion' })
+    expect(await cola.recuento('ana')).toEqual({ pendientes: 1, rechazados: [] })
+    expect(almacen.datos.get('p1')?.fila.fecha).toBe('2026-11-16')
+    await cola.reintentar('ana')
+    expect(s.recibidos).toEqual(['p1', 'p1', 'p1'])
+    expect(almacen.datos.size).toBe(0)
+  })
+
+  it('si el móvil no deja guardar, un parte corregido que llega quita el rechazado viejo', async () => {
+    const almacen = almacenEnMemoria()
+    await almacen.poner({ id: 'p1', authId: 'ana', fila: fila('p1', '2026-11-18'), guardado: '2026-11-18T10:00:00Z', rechazo: 'Fecha' })
+    const sinSitio = { ...almacen, poner: async () => { throw new Error('QuotaExceeded') } }
+    expect(await new Cola(sinSitio, servidor().enviar).registrar('ana', fila('p1'))).toEqual({ tipo: 'enviado' })
+    expect(almacen.datos.size).toBe(0)
+  })
+
   it('un rechazo al reintentar también se conserva', async () => {
     const almacen = almacenEnMemoria()
     const s = servidor([{ tipo: 'sin-conexion' }, { tipo: 'rechazado', motivo: 'Acceso caducado' }])

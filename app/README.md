@@ -200,7 +200,8 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 2. **Si no hay red**, la pantalla lo dice y el parte queda pendiente. En Inicio se ve cuántos quedan, con un botón «Enviar ahora».
 3. **Se reintenta solo** al abrir la aplicación, al volver la conexión y al volver a la pestaña. No se depende de que el navegador envíe en segundo plano, porque Safari, en iPhone, no lo hace.
 4. **Nunca se duplica.** El identificador del parte lo crea el móvil, y la base de datos ignora uno que ya tiene. Da igual si la respuesta se perdió por el camino.
-5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo descarta.
+5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo corrige o lo descarta.
+   **«Corregir»** lo abre en el formulario con todo lo que llevaba: instalación, revisión, textos, certificado y fotos. Se envía con el mismo identificador, así que no se duplica. El rechazado se quita del móvil solo cuando el corregido llega o queda guardado en su lugar. Si el parte ya llegó y solo faltan fotos, no se corrige: los partes no se cambian. Si su certificado ya estaba en el Archivo, se queda con la fecha y la instalación con que llegó (#90).
    Un parte que guardó en el móvil una versión anterior de la app no lleva técnico, horas ni materiales. Se envía igual, y si es de una empresa, la base de datos lo rechaza por falta de técnico: se conserva con ese motivo.
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
@@ -294,7 +295,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/estilos.css` | Colores, letras y formas. Las letras son las del prototipo; los colores y las esquinas de 8 px, los del #127 |
 | `src/cola.ts` | Los partes guardados en el móvil hasta que llegan |
 | `src/recuerdo.ts` | Lo último que se leyó bien, para trabajar sin red |
-| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados |
+| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados, con «Corregir» y «Descartar» |
 | `public/` | Iconos de la app |
 | `tests/` | Tests |
 | `e2e/` y `playwright.config.ts` | Tests de extremo a extremo |

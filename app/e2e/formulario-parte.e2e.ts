@@ -2,7 +2,7 @@
 // Que una empresa no pueda registrar un parte sin técnico lo comprueba también la base de datos (comprobar.mjs).
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import { hoyLocal, sumarMeses } from '../src/parte.ts'
-import { abrir, elegirDonde, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, elegirDonde, instalacionElegida, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -26,6 +26,19 @@ const fecha = (page: Page) => page.getByLabel('Fecha', { exact: true })
 const tecnico = (page: Page) => page.getByLabel('Técnico que ha hecho el trabajo')
 const horas = (page: Page) => page.getByLabel('Horas', { exact: true })
 const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar parte' }).click()
+const fotosDelParte = (page: Page) => page.getByRole('list', { name: 'Fotos del parte' }).getByRole('listitem')
+
+/** Una foto pequeña, hecha en el navegador: el formulario la comprime como una de verdad. */
+async function foto(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const lienzo = document.createElement('canvas')
+    lienzo.width = 64
+    lienzo.height = 48
+    lienzo.getContext('2d')!.fillRect(0, 0, 64, 48)
+    return lienzo.toDataURL('image/jpeg').split(',')[1]
+  })
+  return { name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') }
+}
 
 async function registrarComo(page: Page, context: BrowserContext, perfil: ConstructorParameters<typeof SupabaseFalso>[0], antes?: () => void) {
   supabase = new SupabaseFalso(perfil)
@@ -134,4 +147,65 @@ test('una fecha posterior a hoy o unas horas que no son un número no se envían
 
   // Sin scroll de lado en el móvil, con todo desplegado.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('un parte rechazado por la fecha se corrige desde Inicio y llega con su foto y el mismo identificador', async ({ page, context }) => {
+  // Para este Supabase, hoy es hace tres días: como un móvil con el reloj adelantado, que pone una fecha que no admite.
+  await registrarComo(page, context, 'guarda', () => { supabase.hoy = dia(-3) })
+  await supabase.red(false)
+  await rellenarParte(page, 'Extintor del pasillo revisado.')
+  await page.locator('input[accept="image/*"]').setInputFiles(await foto(page))
+  await expect(fotosDelParte(page)).toHaveCount(1)
+  await enviar(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Sin cobertura' })).toBeVisible()
+
+  // Al volver la red, la cola lo envía y la base de datos lo rechaza: Inicio lo dice y ofrece corregirlo.
+  await irA(page, 'Inicio')
+  await supabase.red(true)
+  await expect(page.getByText(/no aceptado/)).toBeVisible()
+  await expect(page.getByText(/es posterior a hoy/)).toBeVisible()
+  const id = supabase.envios[0]
+
+  // Sin cambiar nada, «atrás» no pregunta: el parte sigue rechazado en Inicio.
+  await page.getByRole('button', { name: 'Corregir' }).click()
+  await expect(page.getByRole('heading', { name: 'Corregir parte' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible()
+  await expect(page.getByText(/no aceptado/)).toBeVisible()
+
+  // «Corregir» lo abre con todo lo que llevaba, y el aviso de Inicio no se ve mientras tanto.
+  await page.getByRole('button', { name: 'Corregir' }).click()
+  await expect(page.getByRole('heading', { name: 'Corregir parte' })).toBeVisible()
+  await expect(page.getByText(/no aceptado/)).toBeHidden()
+  await expect(instalacionElegida(page)).toHaveText('Protección contra incendios')
+  await expect(page.getByRole('button', { name: /Revisión de extintores/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Comprobación' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Cuéntalo en una frase')).toHaveValue('Extintor del pasillo revisado.')
+  await expect(fotosDelParte(page)).toHaveCount(1)
+
+  await fecha(page).fill(dia(-3))
+  await enviar(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Parte enviado, con una foto.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Registrar parte' })).toBeVisible()
+
+  // Llegó una vez, con el mismo identificador, la fecha corregida y su foto. En Inicio ya no queda nada.
+  expect(new Set(supabase.envios)).toEqual(new Set([id]))
+  expect([...supabase.partes.keys()]).toEqual([id])
+  expect(supabase.partes.get(id)?.fecha).toBe(dia(-3))
+  expect([...supabase.fotos.values()].map(f => f.parte)).toEqual([id])
+  await irA(page, 'Inicio')
+  await expect(page.getByText(/no aceptado/)).toBeHidden()
+  await expect(page.getByText(/sin enviar/)).toBeHidden()
+})
+
+test('si el parte ya llegó y solo faltan fotos, no se puede corregir', async ({ page, context }) => {
+  await registrarComo(page, context, 'guarda', () => { supabase.modoFotos = 'fuera-de-plazo' })
+  await rellenarParte(page, 'Precinto cambiado.')
+  await page.locator('input[accept="image/*"]').setInputFiles(await foto(page))
+  await expect(fotosDelParte(page)).toHaveCount(1)
+  await enviar(page)
+  await irA(page, 'Inicio')
+  await expect(page.getByText(/faltan fotos/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Descartar' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Corregir' })).toHaveCount(0)
 })

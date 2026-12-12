@@ -4,6 +4,26 @@ La web del Libro del Edificio. Es una PWA: se abre en el navegador y también se
 
 De momento es un esqueleto. Deja entrar con el correo, muestra el nombre del edificio y el informe de huecos, deja subir documentos y registrar partes.
 
+## El menú
+
+Todas las pantallas se eligen en el menú. Es una propuesta sobre la del #124: en lugar de una barra arriba, un menú a la izquierda, como el de Claude.
+
+| Perfil | Opciones |
+|---|---|
+| Administración | Inicio · Archivo · Subir · Faltan · Registrar parte, y abajo Configuración |
+| Guarda | Inicio · Archivo · Faltan · Registrar parte |
+| Empresa | Inicio · Tus documentos · Subir · Registrar parte |
+| Consulta | Inicio · Archivo · Faltan |
+
+- **En el ordenador** está siempre a la izquierda. El botón de arriba lo pliega y deja solo los iconos. El navegador lo recuerda.
+- **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está y, para quien registra partes, un «+».
+- **Al pie**, la persona conectada. Al pulsarla se abre «Cerrar sesión», que pregunta antes y avisa de los partes sin enviar.
+- **La Papelera** es un apartado del Archivo, «Documentos | Papelera», solo para la administración.
+- **«Atrás»** vuelve a la pantalla anterior, como antes (#93). «Inicio» del menú vuelve hasta Inicio, como hacía «← Inicio»: desde ahí, «atrás» sale de la aplicación.
+- **Con algo a medias**, como un parte empezado, elegir otra opción pregunta antes, igual que «atrás».
+
+Qué opciones ve cada perfil está en `src/menu.ts`. La base de datos comprueba los permisos igualmente.
+
 ## Inicio
 
 Al entrar, cada persona ve lo que le toca, de arriba abajo:
@@ -21,7 +41,7 @@ Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red p
 
 ## Subir documentos
 
-La administración y las empresas pueden subir PDF desde la web, sin herramientas ni Git. La guarda y la consulta no ven el botón.
+La administración y las empresas pueden subir PDF desde la web, sin herramientas ni Git. La guarda y la consulta no tienen la opción en el menú.
 
 1. Se eligen o se arrastran los PDF. Cada uno, como mucho, 25 MB.
 2. La web comprueba cada archivo antes de subir nada:
@@ -68,7 +88,7 @@ Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se re
 
 ## Configuración
 
-Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, con su botón en Inicio. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
+Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, abajo en el menú. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
 
 Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo.
 
@@ -120,7 +140,7 @@ Invitar usa la función `usuarios`. Cada vez que alguien abre la aplicación se 
 La ficha del edificio: nombre, tipo, capacidad, dirección, años de construcción y de la última reforma, propiedad, gestión, temporada y notas.
 
 - **Lo que no vale** se dice junto a su campo: un código postal sin sus 5 cifras, un año que no tiene 4 cifras o es del futuro, una reforma anterior a la construcción o una capacidad con decimales.
-- **Al guardar,** la cabecera enseña el nombre nuevo.
+- **Al guardar,** el menú enseña el nombre nuevo.
 - **El repositorio** del edificio no sale: la base de datos no deja cambiarlo desde la aplicación.
 
 ## Sin cobertura
@@ -214,7 +234,9 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/configuracion.ts` | Lee la dirección y la clave pública, y rechaza la clave de servicio |
 | `src/App.tsx` | Decide qué pantalla toca según haya sesión o no |
 | `src/Entrada.tsx` | Pantalla para entrar con el correo |
-| `src/Inicio.tsx` | Lo que se ve al entrar: cabecera y nombre del edificio |
+| `src/Inicio.tsx` | Lo que se ve al entrar: el menú y la pantalla elegida, y el historial para «atrás» |
+| `src/Menu.tsx` | El menú lateral, y el de la persona con «Cerrar sesión» |
+| `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |

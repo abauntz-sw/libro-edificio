@@ -1,6 +1,6 @@
 // Issue #102: la administración da de alta, cambia y borra instalaciones desde el móvil.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, abrirMenu, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -42,8 +42,8 @@ test('añade una instalación con una empresa nueva, y sale en el formulario de 
   expect(nueva).toMatchObject({ tipo_id: 'electricidad', estado: 'activa', ano_instalacion: 2019, empresa_id: empresa()?.id })
   expect(empresa()).toMatchObject({ rol: 'mantenedora' })
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Inicio')
+  await irA(page, 'Registrar parte')
   await expect(page.getByRole('button', { name: 'Grupo electrógeno' })).toBeVisible()
 })
 
@@ -94,5 +94,5 @@ test('la guarda no ve las instalaciones de Configuración', async ({ page, conte
   await supabase.instalar(context)
   await abrir(page)
   await expect(page.getByRole('button', { name: 'Registrar parte' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Configuración' })).toHaveCount(0)
+  await expect((await abrirMenu(page)).getByRole('button', { name: 'Configuración' })).toHaveCount(0)
 })

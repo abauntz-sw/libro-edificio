@@ -1,7 +1,7 @@
 // Issue #20: la administración da de alta, cambia y borra las revisiones previstas desde la ficha de cada instalación.
 import { expect, type Page, test } from '@playwright/test'
 import { hoyLocal } from '../src/parte.ts'
-import { abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
+import { abrirConfiguracion, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -47,8 +47,8 @@ test('añade una revisión con la próxima fecha calculada, y sale en el formula
   // La lista de instalaciones la cuenta, y la revisión se puede cerrar con un parte.
   await page.getByRole('button', { name: '← Instalaciones' }).click()
   await expect(page.getByRole('list', { name: 'Calefacción y agua caliente' })).toContainText('1 revisión')
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Inicio')
+  await irA(page, 'Registrar parte')
   await page.getByRole('button', { name: 'Calefacción y agua caliente' }).click()
   await expect(page.getByRole('button', { name: /^Mantenimiento de la caldera/ })).toBeVisible()
 })

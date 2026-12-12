@@ -8,7 +8,7 @@ type Carga =
   | { paso: 'error'; mensaje: string }
 
 /** El informe de huecos: qué documentos faltan, agrupados por instalación, y su descarga en CSV. */
-export function Huecos({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function Huecos({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
 
@@ -42,7 +42,6 @@ export function Huecos({ supabase, volver }: { supabase: SupabaseClient; volver:
 
   return (
     <>
-      <div><button className="btn" onClick={volver}>← Inicio</button></div>
       <h1>Documentos que faltan</h1>
       <p className="suave">
         Lo que pide la plantilla para cada tipo de instalación y todavía no está en el Libro.

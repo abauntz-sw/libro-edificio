@@ -1,6 +1,6 @@
 // #93: el botón «atrás» del móvil vuelve a la pantalla anterior en vez de cerrar la aplicación.
 import { expect, test } from '@playwright/test'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -15,18 +15,18 @@ test.afterEach(() => {
 
 test('«atrás» desde el formulario de parte vuelve a Inicio', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   await page.goBack()
   await page.getByRole('heading', { name: 'Inicio' }).waitFor()
 })
 
-test('el botón «← Inicio» y luego «atrás» no vuelven al formulario dos veces', async ({ page }) => {
+test('«Inicio» del menú y luego «atrás» no vuelven al formulario dos veces', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Registrar parte')
+  await irA(page, 'Inicio')
   await page.getByRole('heading', { name: 'Inicio' }).waitFor()
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
   await page.goBack()
   await page.getByRole('heading', { name: 'Inicio' }).waitFor()
@@ -34,7 +34,7 @@ test('el botón «← Inicio» y luego «atrás» no vuelven al formulario dos v
 
 test('con el parte empezado, «atrás» pregunta y se puede quedar', async ({ page }) => {
   await abrir(page)
-  await page.getByRole('button', { name: 'Registrar parte' }).click()
+  await irA(page, 'Registrar parte')
   await page.getByRole('button', { name: 'Protección contra incendios' }).click()
   await page.getByLabel('Cuéntalo en una frase').fill('A medias')
 

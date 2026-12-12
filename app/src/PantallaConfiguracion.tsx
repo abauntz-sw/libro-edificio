@@ -21,16 +21,14 @@ const PESTANAS: [Pestana, string][] = [
  * Las pestañas no se mueven al abrir una ficha: así el foco no se pierde al pasar de una a otra.
  * Al cambiar de pestaña, lo que no se haya guardado se pierde, como en el prototipo.
  */
-export function PantallaConfiguracion({ supabase, volver, alRenombrar }: {
+export function PantallaConfiguracion({ supabase, alRenombrar }: {
   supabase: SupabaseClient
-  volver: () => void
-  /** El edificio tiene otro nombre: la cabecera lo enseña. */
+  /** El edificio tiene otro nombre: el menú lo enseña. */
   alRenombrar: (nombre: string) => void
 }) {
   const [pestana, setPestana] = useState<Pestana>('instalaciones')
   return (
     <>
-      <div><button className="btn" onClick={volver}>← Inicio</button></div>
       <h1>Configuración</h1>
       <div className="fila" role="group" aria-label="Qué configurar">
         {PESTANAS.map(([id, nombre]) => (

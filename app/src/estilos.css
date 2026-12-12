@@ -6,6 +6,8 @@
   /* Del prototipo, para el Archivo: fondos suaves y las marcas de caducidad. */
   --sup2: #e2e7e9; --pino-sua: #d7e8e2; --crit-sua: #fbe4e1;
   --aviso: #94600a; --aviso-sua: #faedcf; --ok: #23704f; --ok-sua: #dcefe5;
+  /* El menú lateral (#124): un poco más oscuro que el fondo, y su color al pasar por encima. */
+  --lateral: #e5eaec; --lateral-hover: #d8dfe2;
   --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
   --cuerpo: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
@@ -17,6 +19,7 @@
     --crit: #ff9f96;
     --sup2: #263238; --pino-sua: #1e3b33; --crit-sua: #431d1a;
     --aviso: #f0c36a; --aviso-sua: #3d2f10; --ok: #7fd3ac; --ok-sua: #1b3a2c;
+    --lateral: #172024; --lateral-hover: #24323a;
     color-scheme: dark;
   }
 }
@@ -56,6 +59,114 @@ header { background: var(--sup); border-bottom: 1px solid var(--linea); }
 .marca span { color: var(--suave); font-size: 14px; }
 
 main { padding-block: 24px 56px; }
+
+/*
+ * El menú (#124), como el de Claude. En el ordenador, a la izquierda; plegado, solo los iconos.
+ * En el móvil (hasta 760px, como MOVIL en Inicio.tsx) está escondido y ☰ lo abre por encima.
+ */
+.app { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.contenido { min-width: 0; display: flex; flex-direction: column; }
+.lateral {
+  position: sticky; top: 0; align-self: start; height: 100dvh; width: 256px;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 10px;
+  background: var(--lateral); border-right: 1px solid var(--linea);
+}
+.lateral-cab { display: flex; align-items: center; gap: 8px; padding: 2px 2px 10px 8px; }
+.lateral-marca { flex: 1; min-width: 0; }
+.lateral-marca b { display: block; font: 700 21px/1.1 var(--display); letter-spacing: .01em; }
+.lateral-marca span { display: block; color: var(--suave); font-size: 13px; overflow-wrap: anywhere; }
+/* Un botón con solo un icono: plegar, ☰, ✕ y el «+» del móvil. */
+.icono {
+  flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px;
+  border: 0; border-radius: 4px; background: none; color: var(--suave); cursor: pointer;
+}
+.icono:hover { background: var(--lateral-hover); color: var(--fg); }
+.icono.destacado { background: var(--pino); color: var(--pino-fg); border-radius: 50%; }
+.menu-lista { list-style: none; margin: 0; padding: 2px; display: grid; gap: 2px; align-content: start; }
+/* La lista de arriba se desplaza si no cabe; el pie, con la persona, se queda siempre a la vista. */
+.lateral > .menu-lista { flex: 1; min-height: 0; overflow-y: auto; }
+.opcion {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px;
+  border: 0; border-radius: 4px; background: none; color: var(--fg); font: 500 15px/1.2 var(--cuerpo);
+  text-align: left; cursor: pointer;
+}
+.opcion:hover { background: var(--lateral-hover); }
+/* Dónde se está: fondo, color y letra más gruesa. No solo el color. */
+.opcion[aria-current="page"] { background: var(--pino-sua); color: var(--pino); font-weight: 700; }
+.opcion-icono { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; color: var(--suave); }
+.opcion[aria-current="page"] .opcion-icono { color: inherit; }
+/* «Registrar parte», el último de la lista: su icono va en un círculo verde. */
+.opcion.destacada .opcion-icono { background: var(--pino); color: var(--pino-fg); border-radius: 50%; }
+.opcion.destacada .opcion-icono svg { width: 16px; height: 16px; }
+.lateral-pie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.lateral-pie > .menu-lista { border-top: 1px solid var(--linea); padding-top: 8px; }
+@media (forced-colors: active) {
+  .opcion[aria-current="page"] { outline: 2px solid CanvasText; }
+}
+
+/* La persona, al pie del menú, y su menú pequeño con «Cerrar sesión», que se abre hacia arriba. */
+.cuenta { position: relative; }
+.cuenta-boton {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 4px;
+  background: none; color: var(--fg); font: 14px/1.25 var(--cuerpo); text-align: left; cursor: pointer;
+}
+.cuenta-boton:hover, .cuenta-boton[aria-expanded="true"] { background: var(--lateral-hover); }
+.avatar {
+  flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--pino-sua); color: var(--pino); font-weight: 700; font-size: 13px;
+}
+.cuenta-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuenta-nombre b { font-weight: 600; }
+.cuenta-nombre span { color: var(--suave); }
+.cuenta-flecha { display: grid; color: var(--suave); }
+.cuenta-boton[aria-expanded="false"] .cuenta-flecha svg { rotate: 180deg; }
+.cuenta-menu {
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(100% + 6px); padding: 4px;
+  background: var(--sup); border: 1px solid var(--linea); border-radius: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .14);
+}
+.cuenta-menu .opcion:hover { background: var(--sup2); }
+
+/* Lo que solo se ve en un tamaño. */
+.barra { display: none; }
+@media (min-width: 761px) {
+  .solo-movil { display: none; }
+  /* Plegado: solo los iconos. Los nombres siguen ahí, escondidos, para el lector de pantalla. */
+  .lateral.plegado { width: 64px; }
+  .lateral.plegado .lateral-cab { justify-content: center; padding-left: 2px; }
+  .lateral.plegado .lateral-marca { display: none; }
+  .lateral.plegado .opcion, .lateral.plegado .cuenta-boton { justify-content: center; padding-inline: 0; }
+  .lateral.plegado :is(.opcion-nombre, .cuenta-nombre) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .lateral.plegado .cuenta-flecha { display: none; }
+  .lateral.plegado .cuenta-menu { right: auto; width: 220px; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .solo-ordenador { display: none; }
+  /* La barra de arriba se queda fija al bajar. Va debajo de la muesca: el margen negativo anula el del body. */
+  .barra {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 56px;
+    margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+    padding: calc(8px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px));
+    background: var(--bg); border-bottom: 1px solid var(--linea);
+  }
+  .barra .icono:not(.destacado):hover { background: var(--sup2); }
+  .barra-titulo { flex: 1; min-width: 0; font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* El menú, fuera de la pantalla hasta que se abre. Escondido no se llega a él con el tabulador. */
+  .lateral {
+    position: fixed; inset: 0 auto 0 0; z-index: 20; width: min(300px, 85vw); height: auto; align-self: stretch;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(12px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+    translate: -100% 0; visibility: hidden; overscroll-behavior: contain;
+  }
+  .lateral.abierto { translate: 0 0; visibility: visible; box-shadow: 0 0 48px rgb(0 0 0 / .25); }
+  .velo { position: fixed; inset: 0; z-index: 19; background: rgb(0 0 0 / .4); }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Al cerrarse, se esconde al acabar de salir. Al abrirse se ve ya, para que el foco pueda ir a su ✕. */
+  .lateral { transition: translate .22s cubic-bezier(.2, .8, .2, 1), visibility .22s; }
+  .lateral.abierto { transition-property: translate; }
+}
 
 /* Pantallas de un solo bloque: entrada, esperas y avisos */
 .centro { flex: 1; display: grid; place-items: center; padding: 24px 16px; }

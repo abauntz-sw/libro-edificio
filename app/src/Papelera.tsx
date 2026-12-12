@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import {
   type Catalogo, type Documento, fechaCorta as fecha, leerCatalogo, leerDocumentos, mensajeError as sinConexion, recuperar, SIN_RED,
 } from './archivo.ts'
@@ -13,7 +13,11 @@ type Carga =
  * La Papelera: los documentos que la administración ha quitado del Archivo. Solo la ve la administración.
  * El archivo no se borra: sigue en el repositorio del edificio, y aquí se puede recuperar.
  */
-export function Papelera({ supabase, volver }: { supabase: SupabaseClient; volver: () => void }) {
+export function Papelera({ supabase, apartados }: {
+  supabase: SupabaseClient
+  /** Los apartados Documentos y Papelera del Archivo (ver Apartados, en Archivo.tsx). */
+  apartados?: ReactNode
+}) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   const [ocupado, setOcupado] = useState<string | null>(null)
@@ -46,9 +50,9 @@ export function Papelera({ supabase, volver }: { supabase: SupabaseClient; volve
 
   return (
     <>
-      <div><button className="btn" onClick={volver}>← Inicio</button></div>
       <div className="pila">
         <h1>Papelera</h1>
+        {apartados}
         <p className="suave">
           Los documentos que se quitan del Archivo. Se pueden recuperar. El archivo no se borra:
           sigue guardado en el repositorio del edificio.

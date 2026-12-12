@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { type Acceso, leerAcceso } from './acceso.ts'
+import { Accion, Acciones, HuecoAcciones } from './Acciones.tsx'
 import { Apartados, Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
@@ -66,6 +67,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const [documentoInicial, setDocumentoInicial] = useState('')
   // Un parte de los últimos de Inicio abre la pantalla Partes con su ficha.
   const [parteInicial, setParteInicial] = useState('')
+  // «Buscar», en la barra de abajo de Inicio, abre el Archivo con el buscador listo para escribir.
+  const [buscarAlEntrar, setBuscarAlEntrar] = useState(false)
   // Cada pantalla se apunta en el historial, para que «atrás» vuelva a la anterior y no cierre la app (#93).
   // Si la pantalla tiene algo que se perdería al salir, deja aquí la pregunta que hay que confirmar.
   const confirmarSalida = useRef<string | null>(null)
@@ -79,6 +82,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const botonMenu = useRef<HTMLButtonElement>(null)
   const botonCerrarMenu = useRef<HTMLButtonElement>(null)
   const menuEncima = movil && menuAbierto
+  // En el móvil, el hueco de la barra de abajo, donde cada pantalla pone sus acciones (ver Acciones.tsx).
+  const [hueco, setHueco] = useState<HTMLDivElement | null>(null)
   // La cola de partes de este móvil. Ver cola.ts.
   const cola = useMemo(() => new Cola(almacenIndexedDB(),
     (fila, certificado, fotos, llega, parteLlegado) => enviarParte(supabase, fila, certificado, fotos, llega, parteLlegado)), [supabase])
@@ -129,6 +134,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       setDelQR('')
       setDocumentoInicial('')
       setParteInicial('')
+      setBuscarAlEntrar(false)
       setMenuAbierto(false)
       setPantalla(entrada.pantalla)
     }
@@ -166,6 +172,14 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
   function abrirDocumento(id: string) {
     setDocumentoInicial(id)
+    setBuscarAlEntrar(false)
+    ir('archivo')
+  }
+
+  /** «Buscar», en la barra de abajo de Inicio: el Archivo, con el buscador listo para escribir. */
+  function buscar() {
+    setDocumentoInicial('')
+    setBuscarAlEntrar(true)
     ir('archivo')
   }
 
@@ -190,6 +204,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     setDelQR('')
     setDocumentoInicial('')
     setParteInicial('')
+    setBuscarAlEntrar(false)
     setPantalla('inicio')
   }
 
@@ -202,6 +217,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     confirmarSalida.current = null
     setDocumentoInicial('')
     setParteInicial('')
+    setBuscarAlEntrar(false)
     if (p === 'inicio') volverAInicio()
     else if (p === 'parte') registrarEn('')
     else ir(p)
@@ -211,6 +227,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   function cambiarApartado(p: 'archivo' | 'papelera') {
     window.history.replaceState({ pantalla: p, n: enEntrada.current }, '')
     setDocumentoInicial('')
+    setBuscarAlEntrar(false)
     setPantalla(p)
   }
 
@@ -308,9 +325,12 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   }
 
   const { perfil } = carga.acceso
+  const registra = perfil !== 'consulta'
   // La guarda y las empresas, sobre todo, registran partes: en Inicio tienen el botón arriba y grande.
-  const botonGrande = enInicio && (perfil === 'guarda' || perfil === 'empresa')
-  const apartados = (en: 'archivo' | 'papelera') => perfil === 'admin' && <Apartados en={en} cambiar={cambiarApartado} />
+  // En el móvil no hace falta: lo tienen abajo, en la barra.
+  const botonGrande = enInicio && !movil && (perfil === 'guarda' || perfil === 'empresa')
+  // En el móvil, la Papelera y la vuelta a Documentos están en la barra de abajo.
+  const apartados = (en: 'archivo' | 'papelera') => perfil === 'admin' && !movil && <Apartados en={en} cambiar={cambiarApartado} />
 
   return (
     <div className="app">
@@ -319,7 +339,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       {menuEncima && <div className="velo" onClick={() => setMenuAbierto(false)} />}
 
       <div className="contenido" inert={menuEncima}>
-        {/* En el móvil, arriba: ☰ para el menú, dónde se está y, para quien registra partes, «+». */}
+        {/* En el móvil, arriba: ☰ para el menú y dónde se está. Lo que se puede hacer va abajo, en la barra. */}
         <header className="barra solo-movil">
           <button ref={botonMenu} className="icono" onClick={() => setMenuAbierto(true)} aria-label="Abrir el menú"
             aria-expanded={menuEncima} aria-controls="menu">
@@ -328,15 +348,9 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
             </svg>
           </button>
           <span className="barra-titulo">{tituloDe(vista, perfil)}</span>
-          {perfil !== 'consulta' && vista !== 'parte' && !botonGrande && (
-            <button className="icono destacado" onClick={() => elegir('parte')} aria-label="Registrar parte">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-          )}
         </header>
 
+        <HuecoAcciones.Provider value={movil ? hueco : null}>
         <main className="ancho gutter pila">
           {carga.deMemoria && (
             <p className="sin-red" role="status">Sin conexión. Ves los datos de la última vez que hubo red.</p>
@@ -347,6 +361,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
             <>
               <h1>Inicio</h1>
               {botonGrande && <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>}
+              <Acciones>
+                <Accion icono="buscar" nombre="Buscar" onClick={buscar} />
+                {registra && <Accion icono="anadir" nombre="Registrar parte" principal onClick={() => registrarEn('')} />}
+              </Acciones>
               <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
                 actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
                 verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} />
@@ -354,19 +372,27 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           )}
 
           {pantalla === 'archivo' && (
-            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} apartados={apartados('archivo')} />
+            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} enfocar={buscarAlEntrar}
+              apartados={apartados('archivo')} verPapelera={perfil === 'admin' ? () => cambiarApartado('papelera') : undefined} />
           )}
 
           {/* La papelera solo la ve la administración. La base de datos lo comprueba igualmente. */}
-          {pantalla === 'papelera' && perfil === 'admin' && <Papelera supabase={supabase} apartados={apartados('papelera')} />}
+          {pantalla === 'papelera' && perfil === 'admin' && (
+            <>
+              <Papelera supabase={supabase} apartados={apartados('papelera')} />
+              <Acciones><Accion icono="archivo" nombre="Documentos" onClick={() => cambiarApartado('archivo')} /></Acciones>
+            </>
+          )}
 
           {pantalla === 'configuracion' && perfil === 'admin' && (
             <PantallaConfiguracion supabase={supabase} alRenombrar={renombrar} />
           )}
 
-          {pantalla === 'partes' && <Partes supabase={supabase} acceso={carga.acceso} inicial={parteInicial} />}
+          {pantalla === 'partes' && (
+            <Partes supabase={supabase} acceso={carga.acceso} inicial={parteInicial} registrar={registra ? registrarEn : undefined} />
+          )}
 
-          {pantalla === 'huecos' && <Huecos supabase={supabase} />}
+          {pantalla === 'huecos' && <Huecos supabase={supabase} subir={perfil === 'admin' ? () => ir('subir') : undefined} />}
 
           {pantalla === 'parte' && perfil !== 'consulta' && (
             <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
@@ -377,6 +403,10 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
             <Subir supabase={supabase} esEmpresa={perfil === 'empresa'} proteger={proteger} />
           )}
         </main>
+
+        {/* La barra de abajo del móvil (#131). Cada pantalla pone aquí sus acciones; sin ninguna, no se ve. */}
+        {movil && <div ref={setHueco} className="acciones" role="group" aria-label={`Acciones de ${tituloDe(vista, perfil)}`} />}
+        </HuecoAcciones.Provider>
       </div>
     </div>
   )

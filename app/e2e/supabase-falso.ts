@@ -657,12 +657,28 @@ export async function irA(pagina: Page, opcion: string) {
   await (await abrirMenu(pagina)).getByRole('button', { name: opcion, exact: true }).click()
 }
 
-/** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
+/** La barra de abajo del móvil (#131), con las acciones de la pantalla. En el ordenador no está. */
+export const barra = (pagina: Page) => pagina.getByRole('group', { name: /^Acciones de / })
+
+/**
+ * Abre la web, entra en Configuración, como la administración, y elige una pestaña.
+ * En el móvil, las pestañas están en la hoja «Sección», que se abre desde la barra de abajo.
+ */
 export async function abrirConfiguracion(pagina: Page, pestana: string) {
   await abrir(pagina)
   await irA(pagina, 'Configuración')
+  await pagina.getByRole('heading', { name: 'Configuración', level: 1 }).waitFor()
+  const seccion = barra(pagina).getByRole('button', { name: 'Sección' })
+  const movil = await seccion.isVisible()
+  if (movil) await seccion.click()
   await pestanaDe(pagina, pestana).click()
-  await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  if (movil) {
+    // La hoja se cierra al elegir, y arriba se ve el nombre de la sección.
+    await expect(pagina.getByRole('dialog', { name: 'Sección' })).toBeHidden()
+    await expect(pagina.getByRole('heading', { name: pestana, level: 2, exact: true })).toBeVisible()
+  } else {
+    await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  }
 }
 
 /** Una pestaña de Configuración. Sus nombres se repiten en las listas: por eso se busca en su grupo. */

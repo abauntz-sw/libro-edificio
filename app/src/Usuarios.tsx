@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { NOMBRE_PERFIL, type Perfil } from './acceso.ts'
+import { Anadir } from './Acciones.tsx'
 import { fechaCorta as fecha, hoy, mensajeError, SIN_RED } from './archivo.ts'
 import {
   activar, type Borrador, type Contacto, CONTACTO_NUEVO, contactosDe, estado, type Estado, guardar, invitar, leerUsuarios,
@@ -81,7 +82,7 @@ export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
       {carga.paso === 'listo' && abierto === null && (
         <>
           <p className="suave">Quién puede entrar y qué ve. Cada persona entra con su correo y un código, sin contraseña.</p>
-          <div><button className="btn prim" onClick={() => abrir('nuevo')}>Invitar a una persona</button></div>
+          <Anadir nombre="Invitar a una persona" onClick={() => abrir('nuevo')} />
           <ul className="lista" aria-label="Usuarios">
             {carga.usuarios.map(u => {
               const [clase, texto] = MARCA[estado(u)]

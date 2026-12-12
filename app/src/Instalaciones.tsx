@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Anadir } from './Acciones.tsx'
 import { mensajeError, SIN_RED } from './archivo.ts'
 import {
   borradorDe, type Borrador, borrar, cuenta, type Datos, EMPRESA_NUEVA, enlaceQR, type Estado, faltaEnAno, guardar,
@@ -80,7 +81,7 @@ export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
       {datos && abierta === null && (
         <>
           <p className="suave">Lo que hay en el edificio. Todas salen en el formulario de parte, menos las que «no aplican».</p>
-          <div><button className="btn prim" onClick={() => abrir('nueva')}>Añadir instalación</button></div>
+          <Anadir nombre="Añadir instalación" onClick={() => abrir('nueva')} />
           {datos.instalaciones.length === 0 && <p className="lista vacio">Todavía no hay instalaciones.</p>}
           {porTipo(datos.instalaciones, datos.tipos).map(grupo => (
             <section key={grupo.tipo} className="pila" aria-labelledby={`tipo-${grupo.tipo}`}>

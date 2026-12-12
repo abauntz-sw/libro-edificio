@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Acceso } from './acceso.ts'
+import { Accion, Acciones, Hoja, useConBarra } from './Acciones.tsx'
 import {
   type Agrupar, aPapelera, bajarDocumento, buscar, type Caducidad, caducidad, type Catalogo, type Documento, enGrupo,
   fechaCorta as fecha, grupos, guardarPdf, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
@@ -27,14 +28,20 @@ function Marca({ c }: { c: Caducidad }) {
 /**
  * El Archivo: los documentos del Libro que ve esta persona, con buscador, organizados por instalación,
  * tipo o año. Al abrir uno se ve su ficha y se puede descargar. La administración, además, lo manda a la papelera.
+ *
+ * En el móvil, «Organizar», «Caducados» y la Papelera van en la barra de abajo, y los grupos, en una hoja (#131).
  */
-export function Archivo({ supabase, acceso, inicial = '', apartados }: {
+export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apartados, verPapelera }: {
   supabase: SupabaseClient
   acceso: Acceso
   /** Un documento que se abre al llegar, por ejemplo desde un aviso de Inicio. */
   inicial?: string
+  /** Al llegar, el buscador queda listo para escribir: viene de «Buscar», en Inicio. */
+  enfocar?: boolean
   /** Para la administración, los apartados Documentos y Papelera (ver Apartados). */
   apartados?: ReactNode
+  /** Para la administración, en la barra de abajo del móvil: ir a la Papelera. */
+  verPapelera?: () => void
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
@@ -46,7 +53,17 @@ export function Archivo({ supabase, acceso, inicial = '', apartados }: {
   const [abierto, setAbierto] = useState<string | null>(inicial || null)
   const [aviso, setAviso] = useState('')
   const ficha = useRef<HTMLElement>(null)
+  const buscador = useRef<HTMLInputElement>(null)
   const esEmpresa = acceso.perfil === 'empresa'
+  const conBarra = useConBarra()
+  // En el móvil, la hoja con los grupos.
+  const [organizando, setOrganizando] = useState(false)
+
+  // Antes de pintar, para que el móvil saque el teclado: lo hace si el foco llega en la misma pulsación.
+  const enfocarAlLlegar = useRef(enfocar)
+  useLayoutEffect(() => {
+    if (enfocarAlLlegar.current) buscador.current?.focus()
+  }, [])
 
   useEffect(() => {
     let vigente = true
@@ -96,16 +113,65 @@ export function Archivo({ supabase, acceso, inicial = '', apartados }: {
     setAbierto(a => a === id ? null : a)
   }
 
+  const losGrupos = listo ? grupos(listo.documentos, agrupar, listo.catalogo, esEmpresa) : []
+
+  /** Cómo organizar y qué grupo ver. En el ordenador, a la izquierda; en el móvil, en la hoja «Organizar». */
+  const organizar = listo && (
+    <>
+      <div className="grupos" role="group" aria-label="Organizar por">
+        {([['instalacion', 'Instalación'], ['tipo', 'Tipo'], ['ano', 'Año']] as const).map(([clave, nombre]) => (
+          <button key={clave} className="btn" aria-pressed={agrupar === clave}
+            onClick={() => { desdeArriba(setAgrupar)(clave); setGrupo(null) }}>{nombre}</button>
+        ))}
+      </div>
+      {/* En el móvil, elegir un grupo cierra la hoja: ya se ve la lista. */}
+      <div className="arbol" role="group" aria-label="Grupos">
+        <button className="nodo" aria-pressed={grupo === null} onClick={() => { desdeArriba(setGrupo)(null); setOrganizando(false) }}>
+          <span>Todos</span><span className="suave">{listo.documentos.length}</span>
+        </button>
+        {losGrupos.map(g => (
+          <button key={g.clave} className="nodo" aria-pressed={grupo === g.clave}
+            onClick={() => { desdeArriba(setGrupo)(g.clave); setOrganizando(false) }}>
+            <span>{g.nombre}</span><span className="suave">{g.cuenta}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+
+  // En el móvil no se ven los grupos ni los filtros: aquí se dice qué se está viendo.
+  const filtro = [
+    grupo !== null && (losGrupos.find(g => g.clave === grupo)?.nombre ?? grupo),
+    soloAtencion && 'caducados o por caducar',
+  ].filter(Boolean).join(' · ')
+
   return (
     <>
       <div className="pila">
         <h1>{esEmpresa ? 'Tus documentos' : 'Archivo'}</h1>
         {apartados}
         <input
-          className="buscar" type="search" value={texto} onChange={e => desdeArriba(setTexto)(e.target.value)}
+          ref={buscador} className="buscar" type="search" value={texto} onChange={e => desdeArriba(setTexto)(e.target.value)}
           placeholder="Busca por título, empresa, tipo o instalación" aria-label="Buscar documentos"
         />
+        {conBarra && filtro && (
+          <p className="fila peq">
+            <span className="suave">Viendo:</span> <b>{filtro}</b>
+            <button className="btn chico" onClick={() => { desdeArriba(setGrupo)(null); setSoloAtencion(false) }}>Quitar</button>
+          </p>
+        )}
       </div>
+
+      {/* Con una ficha abierta, la barra es la de la ficha. */}
+      {!documento && (
+        <Acciones>
+          <Accion icono="buscar" nombre="Buscar" onClick={() => buscador.current?.focus()} />
+          <Accion icono="organizar" nombre="Organizar" disabled={!listo} onClick={() => setOrganizando(true)} />
+          <Accion icono="caducados" nombre="Caducados" pulsado={soloAtencion} onClick={() => desdeArriba(setSoloAtencion)(!soloAtencion)} />
+          {verPapelera && <Accion icono="papelera" nombre="Papelera" onClick={verPapelera} />}
+        </Acciones>
+      )}
+      {conBarra && <Hoja titulo="Organizar" abierta={organizando} cerrar={() => setOrganizando(false)}>{organizar}</Hoja>}
 
       {carga.paso === 'cargando' && <p className="suave">Cargando los documentos…</p>}
 
@@ -118,29 +184,16 @@ export function Archivo({ supabase, acceso, inicial = '', apartados }: {
 
       {listo && (
         <div className="lat">
-          <aside className="pila">
-            <div className="grupos" role="group" aria-label="Organizar por">
-              {([['instalacion', 'Instalación'], ['tipo', 'Tipo'], ['ano', 'Año']] as const).map(([clave, nombre]) => (
-                <button key={clave} className="btn" aria-pressed={agrupar === clave}
-                  onClick={() => { desdeArriba(setAgrupar)(clave); setGrupo(null) }}>{nombre}</button>
-              ))}
-            </div>
-            <div className="arbol" role="group" aria-label="Grupos">
-              <button className="nodo" aria-pressed={grupo === null} onClick={() => desdeArriba(setGrupo)(null)}>
-                <span>Todos</span><span className="suave">{listo.documentos.length}</span>
-              </button>
-              {grupos(listo.documentos, agrupar, listo.catalogo, esEmpresa).map(g => (
-                <button key={g.clave} className="nodo" aria-pressed={grupo === g.clave} onClick={() => desdeArriba(setGrupo)(g.clave)}>
-                  <span>{g.nombre}</span><span className="suave">{g.cuenta}</span>
-                </button>
-              ))}
-            </div>
-          </aside>
+          {!conBarra && <aside className="pila">{organizar}</aside>}
 
           <div className="pila">
             <div className="fila">
-              <button className="btn" aria-pressed={!soloAtencion} onClick={() => desdeArriba(setSoloAtencion)(false)}>Todos</button>
-              <button className="btn" aria-pressed={soloAtencion} onClick={() => desdeArriba(setSoloAtencion)(true)}>Caducados o por caducar</button>
+              {!conBarra && (
+                <>
+                  <button className="btn" aria-pressed={!soloAtencion} onClick={() => desdeArriba(setSoloAtencion)(false)}>Todos</button>
+                  <button className="btn" aria-pressed={soloAtencion} onClick={() => desdeArriba(setSoloAtencion)(true)}>Caducados o por caducar</button>
+                </>
+              )}
               <span className="suave peq" role="status">
                 {encontrados.length} {encontrados.length === 1 ? 'documento' : 'documentos'}
                 {!listo.completo && ' (siguen llegando…)'}
@@ -203,6 +256,8 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
   const [error, setError] = useState('')
   const c = caducidad(d.caduca, dia)
   const instalaciones = nombresInstalaciones(d, catalogo)
+  const conBarra = useConBarra()
+  const esAdmin = acceso.perfil === 'admin'
 
   async function descargar() {
     setOcupado('bajando')
@@ -232,7 +287,7 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
     <article ref={ref} className="ficha" aria-label={`Ficha de ${d.titulo}`}>
       <div className="fila" style={{ justifyContent: 'space-between' }}>
         <h2>{d.titulo}</h2>
-        <button className="btn" onClick={cerrar}>Cerrar</button>
+        {!conBarra && <button className="btn" onClick={cerrar}>Cerrar</button>}
       </div>
       <dl>
         <dt>Tipo</dt><dd>{catalogo.tipos.get(d.tipo) ?? d.tipo}</dd>
@@ -243,25 +298,50 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
         <dt>Nombre recibido</dt><dd>{d.nombreOriginal}</dd>
       </dl>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="fila">
-        <button className="btn prim" onClick={descargar} disabled={ocupado !== ''}>
-          {ocupado === 'bajando' ? 'Descargando…' : 'Descargar'}
-        </button>
-        {/* Solo la administración manda a la papelera. La base de datos lo comprueba igualmente.
-            Mientras siguen llegando documentos no se puede: el eliminado reaparecería y otro se saltaría. */}
-        {acceso.perfil === 'admin' && !confirmar && (
-          <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== '' || !completo}>Eliminar</button>
-        )}
-        {acceso.perfil === 'admin' && confirmar && (
-          <>
-            <span className="peq">¿Enviar a la papelera?</span>
-            <button className="btn peligro" onClick={eliminar} disabled={ocupado !== ''}>
-              {ocupado === 'borrando' ? 'Enviando…' : 'Sí, a la papelera'}
-            </button>
-            <button className="btn" onClick={() => setConfirmar(false)} disabled={ocupado !== ''}>No</button>
-          </>
-        )}
-      </div>
+      {/* Solo la administración manda a la papelera. La base de datos lo comprueba igualmente.
+          Mientras siguen llegando documentos no se puede: el eliminado reaparecería y otro se saltaría. */}
+      {!conBarra && (
+        <div className="fila">
+          <button className="btn prim" onClick={descargar} disabled={ocupado !== ''}>
+            {ocupado === 'bajando' ? 'Descargando…' : 'Descargar'}
+          </button>
+          {esAdmin && !confirmar && (
+            <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== '' || !completo}>Eliminar</button>
+          )}
+          {esAdmin && confirmar && (
+            <>
+              <span className="peq">¿Enviar a la papelera?</span>
+              <button className="btn peligro" onClick={eliminar} disabled={ocupado !== ''}>
+                {ocupado === 'borrando' ? 'Enviando…' : 'Sí, a la papelera'}
+              </button>
+              <button className="btn" onClick={() => setConfirmar(false)} disabled={ocupado !== ''}>No</button>
+            </>
+          )}
+        </div>
+      )}
+      {/* En el móvil, las acciones de la ficha van en la barra de abajo. Al pulsar Eliminar, la barra pregunta.
+          Cada grupo lleva su clave: así son botones nuevos, y el foco va a «No», no al botón que estaba en su sitio. */}
+      {conBarra && confirmar && <p className="peq" role="status">¿Enviar a la papelera? Se puede recuperar desde allí.</p>}
+      <Acciones>
+        {confirmar
+          ? (
+            <Fragment key="confirmar">
+              <Accion icono="cerrar" nombre="No" autoFocus disabled={ocupado !== ''} onClick={() => setConfirmar(false)} />
+              <Accion icono="papelera" nombre={ocupado === 'borrando' ? 'Enviando…' : 'Sí, a la papelera'} principal peligro
+                disabled={ocupado !== ''} onClick={eliminar} />
+            </Fragment>
+          )
+          : (
+            <Fragment key="ficha">
+              <Accion icono="cerrar" nombre="Cerrar" onClick={cerrar} />
+              {esAdmin && (
+                <Accion icono="papelera" nombre="Eliminar" disabled={ocupado !== '' || !completo} onClick={() => setConfirmar(true)} />
+              )}
+              <Accion icono="descargar" nombre={ocupado === 'bajando' ? 'Descargando…' : 'Descargar'} principal disabled={ocupado !== ''}
+                onClick={descargar} />
+            </Fragment>
+          )}
+      </Acciones>
     </article>
   )
 }

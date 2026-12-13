@@ -1,22 +1,24 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { mensajeError, SIN_RED } from './archivo.ts'
+import { Anadir } from './Acciones.tsx'
+import { mensajeError } from './archivo.ts'
 import {
   borradorDe, type Borrador, borrar, type Contacto, type Datos, enUso, guardar, leerContactos, NOMBRE_ROL, NOMBRE_TIPO, papelFijo,
   resumen, type Rol, type Tipo,
 } from './contactos.ts'
+import { enSuSitio, NUEVA } from './fichas.ts'
+import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
 
 type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
 
-/** Configuración › Empresas y personas: quién trabaja en el edificio. Solo la ve la administración. */
+/**
+ * Configuración › Empresas y personas: quién trabaja en el edificio. Solo la ve la administración.
+ * Cada una abre su ficha debajo, en la lista (#123).
+ */
 export function Contactos({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
-  // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
-  const [abierto, setAbierto] = useState<Contacto | 'nuevo' | null>(null)
-  const [ocupado, setOcupado] = useState(false)
-  const [aviso, setAviso] = useState('')
-  const [error, setError] = useState('')
+  const ficha = useFicha('contacto', { alHacer: () => setIntento(n => n + 1) })
 
   useEffect(() => {
     let vigente = true
@@ -27,39 +29,34 @@ export function Contactos({ supabase }: { supabase: SupabaseClient }) {
     return () => { vigente = false }
   }, [supabase, intento])
 
-  function abrir(cual: Contacto | 'nuevo' | null) {
-    setAviso('')
-    setError('')
-    setAbierto(cual)
-  }
-
-  /** Hace un cambio. Si sale bien, vuelve a la lista al día. Si falla, deja el formulario como estaba. */
-  async function hacer(cambio: () => Promise<void>, hecho: string) {
-    setOcupado(true)
-    setError('')
-    try {
-      await cambio()
-      abrir(null)
-      setAviso(hecho)
-      setIntento(n => n + 1)
-    } catch (e) {
-      setError(mensajeError(e as Error, SIN_RED))
-    } finally {
-      setOcupado(false)
-    }
-  }
-
   const datos = carga.paso === 'listo' ? carga.datos : null
+  const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
+
+  /** La ficha de una empresa o persona: sus datos y, si no se usa en ningún sitio, borrarla. */
+  function fichaDe(datos: Datos, c: Contacto) {
+    const uso = enUso(c)
+    return (
+      <div className="ficha">
+        <Formulario contacto={c} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+          alGuardar={b => ficha.hacer(() => guardar(supabase, datos.edificio, b, c.id), `Guardado: ${b.nombre.trim()}.`, { fila: c.id })} />
+        {error}
+        {uso
+          ? <p className="suave peq">{uso} Mientras se use, no se puede borrar.</p>
+          : (
+            <div>
+              <button className="btn peligro" disabled={ficha.ocupado}
+                onClick={() => confirm(`¿Borrar «${c.nombre}»?`)
+                  && ficha.hacer(() => borrar(supabase, c.id), `Borrado: ${c.nombre}.`, enSuSitio(datos.contactos.map(x => x.id), c.id))}>
+                Borrar
+              </button>
+            </div>
+          )}
+      </div>
+    )
+  }
 
   return (
     <>
-      {abierto !== null && (
-        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Empresas y personas</button></div>
-      )}
-
-      {aviso && <p className="hecho" role="status">{aviso}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-
       {carga.paso === 'cargando' && <p className="suave">Cargando las empresas y personas…</p>}
 
       {carga.paso === 'error' && (
@@ -69,68 +66,56 @@ export function Contactos({ supabase }: { supabase: SupabaseClient }) {
         </>
       )}
 
-      {datos && abierto === null && (
+      {datos && (
         <>
           <p className="suave">
             Quién trabaja en el edificio. Una empresa mantenedora ve las instalaciones que tiene a su cargo, sus documentos y sus partes.
           </p>
-          <div><button className="btn prim" onClick={() => abrir('nuevo')}>Añadir empresa o persona</button></div>
+          {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
+          {ficha.abierta !== NUEVA && <Anadir nombre="Añadir empresa o persona" onClick={() => ficha.abrir(NUEVA)} />}
+          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          {/* Lo nuevo aún no tiene fila: su ficha va arriba de la lista. */}
+          {ficha.abierta === NUEVA && (
+            <div className="ficha">
+              <Formulario contacto={null} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                alGuardar={b => ficha.hacer(() => guardar(supabase, datos.edificio, b), `Añadido: ${b.nombre.trim()}.`)} />
+              {error}
+            </div>
+          )}
           {datos.contactos.length === 0
             ? <p className="lista vacio">Todavía no hay empresas ni personas.</p>
             : (
               <ul className="lista" aria-label="Empresas y personas">
                 {datos.contactos.map(c => (
-                  <li key={c.id} className="item est">
-                    <div>
-                      <b>{c.nombre}</b>
-                      <span className="suave peq">{resumen(c)}</span>
-                    </div>
-                    <button className="btn" onClick={() => abrir(c)} aria-label={`Editar ${c.nombre}`}>Editar</button>
-                  </li>
+                  <Fila key={c.id} id={ficha.idFila(c.id)} abierta={ficha.abierta === c.id} hecho={ficha.hechoEn(c.id)}
+                    alternar={() => ficha.abrir(c.id)} ficha={ficha.abierta === c.id && fichaDe(datos, c)}>
+                    <b>{c.nombre}</b>
+                    <span className="suave peq">{resumen(c)}</span>
+                  </Fila>
                 ))}
               </ul>
             )}
         </>
       )}
-
-      {datos && abierto !== null && (
-        <Formulario
-          contacto={abierto === 'nuevo' ? null : abierto} ocupado={ocupado}
-          alGuardar={b => abierto === 'nuevo'
-            ? hacer(() => guardar(supabase, datos.edificio, b), `Añadido: ${b.nombre.trim()}.`)
-            : hacer(() => guardar(supabase, datos.edificio, b, abierto.id), `Guardado: ${b.nombre.trim()}.`)}
-        />
-      )}
-
-      {datos && abierto !== null && abierto !== 'nuevo' && (
-        enUso(abierto)
-          ? (
-            <p className="suave peq">
-              {enUso(abierto)} Mientras se use, no se puede borrar.
-            </p>
-          )
-          : (
-            <div>
-              <button className="btn peligro" disabled={ocupado}
-                onClick={() => confirm(`¿Borrar «${abierto.nombre}»?`) && hacer(() => borrar(supabase, abierto.id), `Borrado: ${abierto.nombre}.`)}>
-                Borrar
-              </button>
-            </div>
-          )
-      )}
     </>
   )
 }
 
-/** Los datos de una empresa o persona. Sin `contacto`, es uno nuevo. */
-function Formulario({ contacto, ocupado, alGuardar }: {
+/**
+ * Los datos de una empresa o persona. Sin `contacto`, es una nueva, y lleva título: va arriba de la lista.
+ * La de una que ya existe va debajo de su fila, que ya dice cuál es.
+ */
+function Formulario({ contacto, ocupado, avisar, alGuardar, alCancelar }: {
   contacto: Contacto | null
   ocupado: boolean
+  avisar: Avisar
   alGuardar: (b: Borrador) => void
+  alCancelar: () => void
 }) {
   const [b, setB] = useState(() => borradorDe(contacto ?? undefined))
+  useCambios(b, avisar)
   const cambiar = (cambios: Partial<Borrador>) => setB(previo => ({ ...previo, ...cambios }))
-  // El botón que abrió el formulario ya no está: el foco pasa al título, para quien usa teclado o lector.
+  // Una nueva se abre arriba, lejos de «Añadir» si está en la barra de abajo: el foco pasa a su título.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), [])
   const fijo = contacto !== null && papelFijo(contacto)
@@ -141,8 +126,9 @@ function Formulario({ contacto, ocupado, alGuardar }: {
   }
 
   return (
-    <form className="ficha" onSubmit={enviar} aria-labelledby="titulo-contacto">
-      <h2 id="titulo-contacto" ref={titulo} tabIndex={-1}>{contacto ? contacto.nombre : 'Añadir empresa o persona'}</h2>
+    <form className="pila" onSubmit={enviar}
+      {...(contacto ? { 'aria-label': `Editar ${contacto.nombre}` } : { 'aria-labelledby': 'titulo-contacto' })}>
+      {!contacto && <h2 id="titulo-contacto" ref={titulo} tabIndex={-1}>Añadir empresa o persona</h2>}
       <div className="campos">
         <label className="campo">
           Nombre
@@ -176,10 +162,11 @@ function Formulario({ contacto, ocupado, alGuardar }: {
           Su papel no se puede cambiar porque mantiene instalaciones o tiene una cuenta para entrar, y van con ese papel.
         </p>
       )}
-      <div>
+      <div className="fila">
         <button className="btn prim" disabled={ocupado}>
           {ocupado ? 'Guardando…' : contacto ? 'Guardar cambios' : 'Añadir'}
         </button>
+        <button type="button" className="btn" disabled={ocupado} onClick={alCancelar}>Cancelar</button>
       </div>
     </form>
   )

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { type DragEvent, useEffect, useState } from 'react'
+import { type ChangeEvent, type DragEvent, useEffect, useState } from 'react'
+import { Accion, AccionArchivo, Acciones, useConBarra } from './Acciones.tsx'
 import {
   buscarDuplicados, faltaEnFicha, type Fila, leerOpciones, marcarDuplicados, type Opcion, prepararFila, subir,
 } from './subida.ts'
@@ -9,6 +10,8 @@ type Opciones = { tipos: Opcion[]; instalaciones: Opcion[] }
 /**
  * Subir documentos: se eligen o se arrastran PDF, se rellena la ficha de cada uno y se guardan.
  * Cada archivo se sube por separado. Si uno falla, los demás siguen, y se puede repetir sin duplicar.
+ *
+ * En el móvil, «Elegir PDF» y «Guardar» van en la barra de abajo (#131).
  */
 export function Subir({ supabase, esEmpresa, proteger }: {
   supabase: SupabaseClient
@@ -28,6 +31,7 @@ export function Subir({ supabase, esEmpresa, proteger }: {
     return () => proteger?.(null)
   }, [guardando, proteger])
   const [encima, setEncima] = useState(false)
+  const conBarra = useConBarra()
 
   useEffect(() => {
     let vigente = true
@@ -86,6 +90,15 @@ export function Subir({ supabase, esEmpresa, proteger }: {
   const hechas = filas.filter(f => f.estado === 'hecha').length
   const conError = filas.filter(f => f.estado === 'error').length
 
+  /** Los PDF elegidos en el móvil. Si ya está todo guardado, empiezan otra tanda, como «Subir más». */
+  function elegirEnElMovil(e: ChangeEvent<HTMLInputElement>) {
+    const archivos = [...(e.target.files ?? [])]
+    e.target.value = ''
+    if (archivos.length === 0) return
+    if (pendientes.length === 0) setFilas([])
+    anadir(archivos)
+  }
+
   return (
     <>
       <h1>Subir documentos</h1>
@@ -93,22 +106,39 @@ export function Subir({ supabase, esEmpresa, proteger }: {
 
       {errorOpciones && <p className="error" role="alert">{errorOpciones}</p>}
 
-      <div
-        className={`zona${encima ? ' encima' : ''}`}
-        onDragOver={e => { e.preventDefault(); setEncima(true) }}
-        onDragLeave={() => setEncima(false)}
-        onDrop={soltar}
-      >
-        <b>Arrastra aquí los PDF</b>
-        <span className="suave peq">o elígelos desde tu equipo. Como mucho 25 MB cada uno.</span>
-        <label className={`btn prim${guardando || !opciones ? ' apagado' : ''}`}>
-          Elegir archivos
-          <input
-            type="file" accept="application/pdf,.pdf" multiple hidden disabled={guardando || !opciones}
-            onChange={e => { anadir([...(e.target.files ?? [])]); e.target.value = '' }}
-          />
-        </label>
-      </div>
+      {conBarra
+        ? (
+          <div className="zona">
+            <b>Elige los PDF con «Elegir PDF», abajo</b>
+            <span className="suave peq">Como mucho 25 MB cada uno.</span>
+          </div>
+        )
+        : (
+          <div
+            className={`zona${encima ? ' encima' : ''}`}
+            onDragOver={e => { e.preventDefault(); setEncima(true) }}
+            onDragLeave={() => setEncima(false)}
+            onDrop={soltar}
+          >
+            <b>Arrastra aquí los PDF</b>
+            <span className="suave peq">o elígelos desde tu equipo. Como mucho 25 MB cada uno.</span>
+            <label className={`btn prim${guardando || !opciones ? ' apagado' : ''}`}>
+              Elegir archivos
+              <input
+                type="file" accept="application/pdf,.pdf" multiple hidden disabled={guardando || !opciones}
+                onChange={e => { anadir([...(e.target.files ?? [])]); e.target.value = '' }}
+              />
+            </label>
+          </div>
+        )}
+
+      {/* «Guardar» se queda apagado hasta que haya algún PDF por guardar. */}
+      <Acciones>
+        <AccionArchivo icono="elegir" nombre="Elegir PDF" accept="application/pdf,.pdf" multiple disabled={guardando || !opciones}
+          alElegir={elegirEnElMovil} />
+        <Accion icono="guardar" nombre={guardando ? 'Guardando…' : 'Guardar'} principal disabled={guardando || pendientes.length === 0}
+          onClick={guardar} />
+      </Acciones>
 
       {filas.length > 0 && opciones && (
         <section className="pila">
@@ -131,7 +161,7 @@ export function Subir({ supabase, esEmpresa, proteger }: {
             </p>
           )}
 
-          <div className="fila">
+          {!conBarra && <div className="fila">
             {/* Cuando ya no queda nada por guardar, el botón sobra: solo queda empezar otra tanda. */}
             {(guardando || pendientes.length > 0) && (
               <button className="btn prim" onClick={guardar} disabled={guardando}>
@@ -139,7 +169,7 @@ export function Subir({ supabase, esEmpresa, proteger }: {
               </button>
             )}
             {!guardando && pendientes.length === 0 && <button className="btn prim" onClick={() => setFilas([])}>Subir más</button>}
-          </div>
+          </div>}
         </section>
       )}
     </>

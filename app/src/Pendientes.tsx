@@ -14,11 +14,21 @@ function lleva(p: Pendiente): string {
 
 /**
  * Cuántos partes quedan en este móvil sin llegar, y los que la base de datos ha rechazado, con su motivo.
+ * Un parte rechazado que no ha llegado se puede corregir: se abre en el formulario con todo lo que llevaba.
  * No enseña nada si no queda ninguno.
  */
-export function Pendientes({ cola, authId, recuento }: { cola: Cola; authId: string; recuento: Recuento }) {
+export function Pendientes({ cola, authId, recuento, corregir, enFormulario }: {
+  cola: Cola
+  authId: string
+  recuento: Recuento
+  /** Abre un parte rechazado en el formulario. */
+  corregir?: (p: Pendiente) => void
+  /** El parte abierto en el formulario, si se está en él. No se enseña: se está viendo debajo. */
+  enFormulario?: string
+}) {
   const [enviando, setEnviando] = useState(false)
-  const { pendientes, rechazados } = recuento
+  const { pendientes } = recuento
+  const rechazados = recuento.rechazados.filter(p => p.id !== enFormulario)
   if (pendientes === 0 && rechazados.length === 0) return null
 
   async function enviarAhora() {
@@ -45,7 +55,9 @@ export function Pendientes({ cola, authId, recuento }: { cola: Cola; authId: str
           </b>
           <span className="peq">«{p.fila.descripcion}»{lleva(p)}</span>
           <span className="peq">{p.rechazo}</span>
-          <div>
+          <div className="fila">
+            {/* Si el parte ya llegó y solo faltan fotos, no se corrige: los partes no se cambian. */}
+            {corregir && !p.parteLlegado && <button className="btn prim" onClick={() => corregir(p)}>Corregir</button>}
             <button className="btn" onClick={() => {
               const pregunta = p.parteLlegado
                 ? '¿Borrar del móvil las fotos que no han llegado? El parte ya está guardado. Las fotos no se podrán recuperar.'

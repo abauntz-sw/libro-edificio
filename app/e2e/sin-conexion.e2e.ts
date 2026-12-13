@@ -72,7 +72,10 @@ test('un parte rechazado se conserva con su motivo, también al volver a abrir',
   await rellenarParte(page, 'Parte que la base de datos no acepta.')
   await page.getByRole('button', { name: 'Enviar parte' }).click()
   await expect(page.getByRole('alert')).toContainText('No tienes permiso')
+  // En el formulario, el aviso de arriba no lo repite: el parte rechazado es el que está abierto, y se corrige ahí.
+  await expect(page.getByText(/no aceptado/)).toBeHidden()
 
+  page.once('dialog', dialogo => dialogo.accept())
   await irA(page, 'Inicio')
   await expect(page.getByText(/no aceptado/)).toBeVisible()
   await page.reload()

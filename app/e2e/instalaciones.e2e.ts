@@ -1,6 +1,6 @@
 // Issue #102: la administración da de alta, cambia y borra instalaciones desde el móvil.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirConfiguracion, abrirMenu, donde, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, abrirMenu, donde, fila, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -52,7 +52,7 @@ test('una instalación con documentos no se borra: se marca fuera de servicio', 
   await supabase.instalar(context)
   await entrar(page)
 
-  await page.getByRole('button', { name: 'Editar Protección contra incendios' }).click()
+  await fila(page, 'Protección contra incendios').click()
   await expect(page.getByText(/no se puede borrar/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Borrar instalación' })).toHaveCount(0)
   await expect(page.getByText('?instalacion=i-incendios')).toBeVisible()
@@ -61,7 +61,7 @@ test('una instalación con documentos no se borra: se marca fuera de servicio', 
   await expect(grupo(page, 'Contraincendios')).toContainText('Fuera de servicio')
 
   // Un nombre que ya existe: se dice y no se pierde lo escrito.
-  await page.getByRole('button', { name: 'Editar Protección contra incendios' }).click()
+  await fila(page, 'Protección contra incendios').click()
   await page.getByLabel('Nombre', { exact: true }).fill('Calefacción y agua caliente')
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByRole('alert')).toHaveText('Ya hay una instalación con ese nombre. Elige otro.')
@@ -81,7 +81,7 @@ test('una instalación sin documentos ni partes se borra, con sus revisiones pre
 
   let pregunta = ''
   page.on('dialog', d => { pregunta = d.message(); void d.accept() })
-  await page.getByRole('button', { name: 'Editar Antena' }).click()
+  await fila(page, 'Antena').click()
   await page.getByRole('button', { name: 'Borrar instalación' }).click()
   await expect(page.getByRole('status')).toHaveText('Borrada: Antena.')
   expect(pregunta).toBe('¿Borrar «Antena»? También se borrarán sus 2 revisiones previstas.')

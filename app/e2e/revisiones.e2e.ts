@@ -1,7 +1,7 @@
 // Issue #20: la administración da de alta, cambia y borra las revisiones previstas desde la ficha de cada instalación.
 import { expect, type Page, test } from '@playwright/test'
 import { hoyLocal } from '../src/parte.ts'
-import { abrirConfiguracion, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrirConfiguracion, elegirDonde, fila, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -14,7 +14,7 @@ test.afterEach(() => {
 /** Entra como administración y abre la ficha de una instalación. */
 async function abrirFicha(page: Page, instalacion: string) {
   await abrirConfiguracion(page, 'Instalaciones')
-  await page.getByRole('button', { name: `Editar ${instalacion}` }).click()
+  await fila(page, instalacion).click()
   await page.getByRole('heading', { name: 'Revisiones previstas' }).waitFor()
 }
 
@@ -44,12 +44,11 @@ test('añade una revisión con la próxima fecha calculada, y sale en el formula
     proxima: '2027-01-31', fuente: 'pendiente', verificado: false,
   })
 
-  // La lista de instalaciones la cuenta, y la revisión se puede cerrar con un parte.
-  await page.getByRole('button', { name: '← Instalaciones' }).click()
-  await expect(page.getByRole('list', { name: 'Calefacción y agua caliente' })).toContainText('1 revisión')
+  // La fila de la instalación la cuenta, y la revisión se puede cerrar con un parte.
+  await expect(fila(page, 'Calefacción y agua caliente')).toContainText('1 revisión')
   await irA(page, 'Inicio')
   await irA(page, 'Registrar parte')
-  await page.getByRole('button', { name: 'Calefacción y agua caliente' }).click()
+  await elegirDonde(page, 'Calefacción y agua caliente')
   await expect(page.getByRole('button', { name: /^Mantenimiento de la caldera/ })).toBeVisible()
 })
 
@@ -59,7 +58,7 @@ test('sin próxima fecha no se guarda, y para confirmarla pide la fuente', async
   await abrirFicha(page, 'Protección contra incendios')
   await expect(revisiones(page, 'Protección contra incendios')).toContainText('Cada 3 meses · Guarda de Ejemplo')
 
-  await page.getByRole('button', { name: 'Editar Revisión de extintores y equipos por el titular' }).click()
+  await fila(page, 'Revisión de extintores y equipos por el titular').click()
   const proxima = page.getByLabel('Próxima')
   await proxima.fill('')
   await page.getByRole('button', { name: 'Guardar revisión' }).click()
@@ -97,14 +96,16 @@ test('al borrar una revisión, sus partes se quedan sin el enlace a ella', async
 
   let pregunta = ''
   page.on('dialog', d => { pregunta = d.message(); void d.accept() })
-  await page.getByRole('button', { name: 'Editar Revisión de extintores y equipos por el titular' }).click()
+  await fila(page, 'Revisión de extintores y equipos por el titular').click()
   await page.getByRole('button', { name: 'Borrar revisión' }).click()
-  await expect(page.getByRole('status')).toHaveText('Borrada: Revisión de extintores y equipos por el titular.')
+  // El aviso sale en la lista, en el sitio de la revisión borrada.
+  await expect(revisiones(page, 'Protección contra incendios').getByRole('status'))
+    .toHaveText('Borrada: Revisión de extintores y equipos por el titular.')
   expect(pregunta).toBe('¿Borrar «Revisión de extintores y equipos por el titular»? Dejará de avisar en Inicio. '
     + 'Su parte se conserva, pero dejará de estar enlazado a esta revisión.')
   // La instalación tiene otra revisión, la anual de la empresa: esa se queda.
-  await expect(revisiones(page, 'Protección contra incendios')).not.toContainText('Revisión de extintores y equipos por el titular')
-  await expect(revisiones(page, 'Protección contra incendios')).toContainText('Revisión anual por empresa mantenedora')
+  await expect(fila(page, 'Revisión de extintores y equipos por el titular')).toHaveCount(0)
+  await expect(fila(page, 'Revisión anual por empresa mantenedora')).toBeVisible()
   expect(supabase.revisionesPrevistas.find(r => r.id === 'r-extintores')).toBeUndefined()
   expect(supabase.partes.get('p-extintores')).toMatchObject({ revision_id: null })
 })

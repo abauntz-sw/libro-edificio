@@ -92,9 +92,13 @@ const avisosDeEjemplo = () => [
   { clase: 'documento', referencia_id: 'd-extintores', titulo: 'Revisión anual de extintores', fecha: aDias(40), estado: 'pronto', instalacion_id: null, instalacion: 'Protección contra incendios' },
 ]
 
+/** Lo que tiene un parte que no lleva nada más que la frase. */
+const SIN_FICHA = { horas: null, materiales: [], revision_id: null, proxima_revision: null, certificado_id: null }
+
 /**
  * Seis partes ya recibidos, de más nuevo a más viejo. Inicio enseña los cinco primeros.
  * El primero es de Calor Ficticio SL, pero lo escribió otro técnico, no la cuenta con la que entra el test.
+ * Lleva horas, un material y el certificado de la caldera. El anual de extintores cierra una revisión.
  */
 const partesDeEjemplo = () => [
   ['p-purga', 'i-calor', -3, 'correctivo', 'tecnico', 'u-tecnico-calor', 'c-calor', 'Técnico de Ejemplo', 'Purga del circuito y ajuste de presión.'],
@@ -104,8 +108,12 @@ const partesDeEjemplo = () => [
   ['p-admin', 'i-calor', -40, 'inspeccion', 'administrador', 'u-admin', null, null, 'Inspección del cuarto de calderas.'],
   ['p-luces', 'i-incendios', -60, 'comprobacion', 'guarda', 'u-guarda', null, null, 'Comprobación de luces de emergencia.'],
 ].map(([id, instalacion_id, dias, tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion]) => ({
-  id, instalacion_id, fecha: aDias(dias as number), tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion,
+  ...SIN_FICHA, id, instalacion_id, fecha: aDias(dias as number), tipo, autor_rol, autor_id, empresa_id, tecnico, descripcion,
   recibido_en: `${aDias(dias as number)}T10:00:00Z`,
+  ...{
+    'p-purga': { horas: 1.5, materiales: ['Válvula de purga'], certificado_id: 'd-caldera' },
+    'p-anual': { revision_id: 'r-anual' },
+  }[id as string],
 }))
 
 /** Un documento del Archivo, como lo devuelve la base de datos con sus instalaciones. */
@@ -148,8 +156,12 @@ export class SupabaseFalso {
   llegadas: string[] = []
   /** Los certificados guardados, por identificador, con su ficha. */
   certificados = new Map<string, Record<string, string | string[]>>()
-  /** Las fotos guardadas, por identificador: su parte y sus bytes tal como llegan. */
+  /** Las fotos guardadas, por identificador: su parte y sus bytes tal como llegan. Un test puede poner más. */
   fotos = new Map<string, { parte: string; bytes: Buffer }>()
+  /** Las fotos que se han pedido para verlas, en orden. */
+  fotosBajadas: string[] = []
+  /** Partes antiguos, además de los de ejemplo, para ver la lista por páginas. Ver anadirPartesViejos. */
+  partesViejos: Record<string, unknown>[] = []
   /** Los documentos del Archivo y de la Papelera. Se cambian al mandarlos a la papelera o recuperarlos. */
   documentos = documentosDeEjemplo()
   /** Las instalaciones del edificio. Un test puede añadir más. */
@@ -184,6 +196,11 @@ export class SupabaseFalso {
   bajados: string[] = []
   modo: Modo = 'aceptar'
   modoFotos: ModoFotos = 'aceptar'
+  /**
+   * El día de hoy para este Supabase, si no es el de verdad. Como la base de datos (#94), no admite un parte
+   * con fecha posterior a mañana. Con un hoy atrasado, se prueba un móvil con el reloj adelantado.
+   */
+  hoy?: string
   /** Peticiones que no sabe contestar. Si hay alguna, el test lo dice. */
   desconocidas: string[] = []
   private contexto?: BrowserContext
@@ -287,6 +304,15 @@ export class SupabaseFalso {
       return ruta.fulfill({ status: 201, headers: CORS, json: { id: 'u' } })
     }
 
+    if (url.pathname === '/functions/v1/archivos' && peticion.method() === 'GET' && url.searchParams.has('foto')) {
+      // Como la función de verdad: entrega la foto, en JPEG, y si no está, 404.
+      const id = url.searchParams.get('foto') ?? ''
+      this.fotosBajadas.push(id)
+      const foto = this.fotos.get(id)
+      if (!foto) return ruta.fulfill({ status: 404, headers: CORS, json: { error: 'No se encuentra esa foto.' } })
+      return ruta.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'image/jpeg' }, body: foto.bytes })
+    }
+
     if (url.pathname === '/functions/v1/archivos' && peticion.method() === 'GET') {
       // Como la función de verdad: entrega el PDF de un documento que se ve, y si no, 404.
       const id = url.searchParams.get('id') ?? ''
@@ -322,6 +348,10 @@ export class SupabaseFalso {
       const id = String(fila.id)
       this.envios.push(id)
       this.llegadas.push(`parte ${id}`)
+      if (String(fila.fecha) > manana(this.hoy)) {
+        const message = `La fecha del parte (${fila.fecha}) es posterior a hoy. Revisa la fecha del móvil y vuelve a registrarlo.`
+        return ruta.fulfill({ status: 400, headers: CORS, json: { code: '23514', message, details: null, hint: null } })
+      }
       if (this.modo === 'rechazar') {
         return ruta.fulfill({ status: 403, headers: CORS, json: { code: '42501', message: 'new row violates row-level security policy for table "partes"', details: null, hint: null } })
       }
@@ -338,18 +368,52 @@ export class SupabaseFalso {
   }
 
   /**
-   * Leer `partes`: los de ejemplo y los que han llegado en el test. A estos les pone lo que pondría la base
-   * de datos: quién lo ha escrito, su empresa y cuándo llegó. Ordena y corta como PostgREST.
+   * Leer `partes`: los de ejemplo, los viejos y los que han llegado en el test. A estos les pone lo que pondría la base
+   * de datos: quién lo ha escrito, su empresa y cuándo llegó. Filtra por instalación o por id, ordena y corta como PostgREST.
+   * La pantalla Partes pide además la revisión que cierra, el certificado y las fotos (`parte_fotos`): se los añade.
    */
   private async contestarPartes(ruta: Route, url: URL) {
     const yo = USUARIOS[this.perfil]
     const rol = { admin: 'administrador', guarda: 'guarda', empresa: 'tecnico', consulta: 'administrador' }[this.perfil]
     const llegados = [...this.partes.values()].map(fila => ({
-      tecnico: null, ...fila, autor_rol: rol, autor_id: yo.id, empresa_id: this.perfil === 'empresa' ? yo.contacto_id : null,
+      tecnico: null, ...SIN_FICHA, ...fila, autor_rol: rol, autor_id: yo.id, empresa_id: this.perfil === 'empresa' ? yo.contacto_id : null,
       recibido_en: new Date().toISOString(),
     }))
-    const filas = ordenar([...partesDeEjemplo(), ...llegados] as Record<string, unknown>[], url.searchParams.get('order') ?? '')
-    return ruta.fulfill({ status: 200, headers: CORS, json: filas.slice(0, Number(url.searchParams.get('limit') ?? Infinity)) })
+    const todos = [...partesDeEjemplo(), ...this.partesViejos, ...llegados] as Record<string, unknown>[]
+    const filtrados = todos.filter(p => ['instalacion_id', 'id'].every(campo => {
+      const filtro = url.searchParams.get(campo)
+      return filtro === null || filtro === `eq.${p[campo]}`
+    }))
+    const desde = Number(url.searchParams.get('offset') ?? 0)
+    const filas = ordenar(filtrados, url.searchParams.get('order') ?? '')
+      .slice(desde, desde + Number(url.searchParams.get('limit') ?? Infinity))
+    if (!url.searchParams.get('select')?.includes('parte_fotos')) return ruta.fulfill({ status: 200, headers: CORS, json: filas })
+    return ruta.fulfill({ status: 200, headers: CORS, json: filas.map(p => ({ ...p, ...this.fichaDe(p) })) })
+  }
+
+  /** Lo que PostgREST junta con cada parte: la revisión que cierra, su certificado y sus fotos. */
+  private fichaDe(p: Record<string, unknown>) {
+    const revision = this.revisionesPrevistas.find(r => r.id === p.revision_id)
+    const documento = this.documentos.find(d => d.id === p.certificado_id)
+    const subido = this.certificados.get(String(p.certificado_id))
+    return {
+      revision: revision ? { descripcion: revision.descripcion } : null,
+      certificado: documento ? { titulo: documento.titulo, nombre_original: documento.nombre_original }
+        : subido ? { titulo: subido.titulo, nombre_original: subido.nombre_archivo } : null,
+      fotos: [...this.fotos].filter(([, f]) => f.parte === p.id).map(([id]) => ({ id })),
+    }
+  }
+
+  /** Añade partes de comprobación, uno por día desde hace 100 días hacia atrás, para ver la lista por páginas. */
+  anadirPartesViejos(cuantos: number, instalacion = 'i-calor') {
+    for (let i = 0; i < cuantos; i++) {
+      const fecha = aDias(-100 - i)
+      this.partesViejos.push({
+        ...SIN_FICHA, id: `p-viejo-${i + 1}`, instalacion_id: instalacion, fecha, tipo: 'comprobacion', autor_rol: 'guarda',
+        autor_id: 'u-guarda', empresa_id: null, tecnico: null, descripcion: `Comprobación rutinaria ${i + 1}.`,
+        recibido_en: `${fecha}T10:00:00Z`,
+      })
+    }
   }
 
   /**
@@ -535,6 +599,13 @@ export class SupabaseFalso {
 }
 
 /** Ordena como PostgREST: `order=fecha.desc,id.asc`. */
+/** El día siguiente a `hoy`, o a hoy en hora universal como la base de datos, en AAAA-MM-DD. */
+function manana(hoy?: string): string {
+  const d = hoy ? new Date(`${hoy}T00:00:00Z`) : new Date()
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
 function ordenar<T extends object>(filas: T[], orden: string): T[] {
   const criterios = orden.split(',').filter(c => c !== '').map(c => c.split('.') as [keyof T, string])
   return [...filas].sort((a, b) => {
@@ -602,21 +673,53 @@ export async function irA(pagina: Page, opcion: string) {
   await (await abrirMenu(pagina)).getByRole('button', { name: opcion, exact: true }).click()
 }
 
-/** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
+/** La barra de abajo del móvil (#131), con las acciones de la pantalla. En el ordenador no está. */
+export const barra = (pagina: Page) => pagina.getByRole('group', { name: /^Acciones de / })
+
+/**
+ * El botón de una fila que abre su ficha debajo (#123), por el nombre con que empieza.
+ * Su nombre accesible es la fila entera: el nombre, sus datos y sus marcas.
+ */
+export const fila = (pagina: Page, nombre: string) =>
+  pagina.getByRole('button', { name: new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+
+/**
+ * Abre la web, entra en Configuración, como la administración, y elige una pestaña.
+ * En el móvil, las pestañas están en la hoja «Sección», que se abre desde la barra de abajo.
+ */
 export async function abrirConfiguracion(pagina: Page, pestana: string) {
   await abrir(pagina)
   await irA(pagina, 'Configuración')
+  await pagina.getByRole('heading', { name: 'Configuración', level: 1 }).waitFor()
+  const seccion = barra(pagina).getByRole('button', { name: 'Sección' })
+  const movil = await seccion.isVisible()
+  if (movil) await seccion.click()
   await pestanaDe(pagina, pestana).click()
-  await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  if (movil) {
+    // La hoja se cierra al elegir, y arriba se ve el nombre de la sección.
+    await expect(pagina.getByRole('dialog', { name: 'Sección' })).toBeHidden()
+    await expect(pagina.getByRole('heading', { name: pestana, level: 2, exact: true })).toBeVisible()
+  } else {
+    await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  }
 }
 
 /** Una pestaña de Configuración. Sus nombres se repiten en las listas: por eso se busca en su grupo. */
 export const pestanaDe = (pagina: Page, pestana: string) =>
   pagina.getByRole('group', { name: 'Qué configurar' }).getByRole('button', { name: pestana, exact: true })
 
+/** La lista desplegable «¿Dónde?» del formulario de parte. */
+export const donde = (pagina: Page) => pagina.getByRole('combobox', { name: '¿Dónde?' })
+
+/** La instalación elegida en «¿Dónde?». Sin elegir, «Elige la instalación». */
+export const instalacionElegida = (pagina: Page) => donde(pagina).locator('option:checked')
+
+/** Elige una instalación en «¿Dónde?». */
+export const elegirDonde = (pagina: Page, instalacion: string) => donde(pagina).selectOption({ label: instalacion })
+
 /** Rellena un parte que cierra la revisión de extintores. */
 export async function rellenarParte(pagina: Page, frase: string) {
-  await pagina.getByRole('button', { name: 'Protección contra incendios' }).click()
+  await elegirDonde(pagina, 'Protección contra incendios')
   await pagina.getByRole('button', { name: /Revisión de extintores/ }).click()
   await pagina.getByRole('button', { name: 'Comprobación' }).click()
   await pagina.getByLabel('Cuéntalo en una frase').fill(frase)

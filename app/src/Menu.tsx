@@ -13,6 +13,8 @@ function Icono({ children, ancho = 18 }: { children: ReactNode; ancho?: number }
 const ICONO: Partial<Record<Pantalla, ReactNode>> = {
   inicio: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   archivo: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  // Una llave inglesa: los partes son trabajos hechos.
+  partes: <path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.3-.6-.6-2.3z" />,
   subir: <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />,
   huecos: <path d="M9 3h6v3H9zM8 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2M9 12h6M9 16h4" />,
   parte: <path d="M12 5v14M5 12h14" />,

@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { NOMBRE_PERFIL, type Perfil } from './acceso.ts'
 import { Anadir } from './Acciones.tsx'
-import { fechaCorta as fecha, hoy, mensajeError, SIN_RED } from './archivo.ts'
+import { fechaCorta as fecha, hoy, mensajeError } from './archivo.ts'
+import { NUEVA } from './fichas.ts'
+import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
 import {
   activar, type Borrador, type Contacto, CONTACTO_NUEVO, contactosDe, estado, type Estado, guardar, invitar, leerUsuarios,
   llevaContacto, reenviar, type Usuario,
@@ -20,15 +22,14 @@ const MARCA: Record<Estado, [clase: string, texto: string]> = {
   activo: ['ok', 'Activo'],
 }
 
-/** Configuración › Usuarios: quién puede entrar y con qué perfil. Solo la ve la administración. */
+/**
+ * Configuración › Usuarios: quién puede entrar y con qué perfil. Solo la ve la administración.
+ * Cada persona abre su ficha debajo, en la lista (#123).
+ */
 export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
-  // El formulario sustituye a la lista: en el móvil, así no se abre fuera de la pantalla.
-  const [abierto, setAbierto] = useState<Usuario | 'nuevo' | null>(null)
-  const [ocupado, setOcupado] = useState(false)
-  const [aviso, setAviso] = useState('')
-  const [error, setError] = useState('')
+  const ficha = useFicha('usuario', { alHacer: () => setIntento(n => n + 1) })
 
   useEffect(() => {
     let vigente = true
@@ -39,37 +40,45 @@ export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
     return () => { vigente = false }
   }, [supabase, intento])
 
-  function abrir(quien: Usuario | 'nuevo' | null) {
-    setAviso('')
-    setError('')
-    setAbierto(quien)
-  }
+  const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
 
-  /** Hace un cambio. Si sale bien, vuelve a la lista al día. Si falla, deja el formulario como estaba. */
-  async function hacer(cambio: () => Promise<void>, hecho: string) {
-    setOcupado(true)
-    setError('')
-    try {
-      await cambio()
-      abrir(null)
-      setAviso(hecho)
-      setIntento(n => n + 1)
-    } catch (e) {
-      setError(mensajeError(e as Error, SIN_RED))
-    } finally {
-      setOcupado(false)
-    }
+  /** La ficha de una persona: sus datos, reenviar la invitación y darla de baja o reactivarla. */
+  function fichaDe(contactos: Contacto[], u: Usuario) {
+    // Lo hecho se dice junto a su fila, y el foco vuelve a ella.
+    const hacer = (cambio: () => Promise<unknown>, texto: string) => ficha.hacer(cambio, texto, { fila: u.id })
+    return (
+      <div className="ficha">
+        <Formulario usuario={u} contactos={contactos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+          alGuardar={b => hacer(() => guardar(supabase, u.id, b), `Guardado: ${b.nombre.trim()}.`)} />
+        {error}
+        <div className="fila">
+          {estado(u) === 'sin-entrar' && u.correo && (
+            <button className="btn" disabled={ficha.ocupado}
+              onClick={() => hacer(() => reenviar(supabase, u.id), `Invitación enviada otra vez a ${u.correo}.`)}>
+              Reenviar invitación
+            </button>
+          )}
+          {u.activo
+            ? (
+              <button className="btn peligro" disabled={ficha.ocupado}
+                onClick={() => confirm(`${u.nombre} dejará de poder entrar. Sus partes y documentos se conservan. ¿Dar de baja?`)
+                  && hacer(() => activar(supabase, u.id, false), `${u.nombre} está de baja.`)}>
+                Dar de baja
+              </button>
+            )
+            : (
+              <button className="btn" disabled={ficha.ocupado}
+                onClick={() => hacer(() => activar(supabase, u.id, true), `${u.nombre} puede volver a entrar.`)}>
+                Reactivar
+              </button>
+            )}
+        </div>
+      </div>
+    )
   }
 
   return (
     <>
-      {abierto !== null && (
-        <div><button className="btn" onClick={() => abrir(null)} disabled={ocupado}>← Usuarios</button></div>
-      )}
-
-      {aviso && <p className="hecho" role="status">{aviso}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-
       {carga.paso === 'cargando' && <p className="suave">Cargando los usuarios…</p>}
 
       {carga.paso === 'error' && (
@@ -79,87 +88,67 @@ export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
         </>
       )}
 
-      {carga.paso === 'listo' && abierto === null && (
+      {carga.paso === 'listo' && (
         <>
           <p className="suave">Quién puede entrar y qué ve. Cada persona entra con su correo y un código, sin contraseña.</p>
-          <Anadir nombre="Invitar a una persona" onClick={() => abrir('nuevo')} />
+          {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
+          {ficha.abierta !== NUEVA && <Anadir nombre="Invitar a una persona" onClick={() => ficha.abrir(NUEVA)} />}
+          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          {/* La invitación aún no tiene fila: su ficha va arriba de la lista. */}
+          {ficha.abierta === NUEVA && (
+            <div className="ficha">
+              <Formulario usuario={null} contactos={carga.contactos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                alGuardar={b => ficha.hacer(() => invitar(supabase, b), `Invitación enviada a ${b.correo.trim()}.`)} />
+              {error}
+            </div>
+          )}
           <ul className="lista" aria-label="Usuarios">
             {carga.usuarios.map(u => {
               const [clase, texto] = MARCA[estado(u)]
               const contacto = carga.contactos.find(c => c.id === u.contacto)?.nombre
               return (
-                <li key={u.id} className="item est">
-                  <div>
-                    <b>{u.nombre}</b>
-                    <span className="suave peq nombre">
-                      {[
-                        NOMBRE_PERFIL[u.perfil],
-                        u.correo ?? 'Sin correo',
-                        contacto !== u.nombre && contacto,
-                        u.caduca && `Caduca el ${fecha(u.caduca)}`,
-                        u.ultimoAcceso && `Último acceso: ${fecha(u.ultimoAcceso)}`,
-                      ].filter(Boolean).join(' · ')}
-                    </span>
-                    <span><span className={`chip ${clase}`}>{texto}</span></span>
-                  </div>
-                  <button className="btn" onClick={() => abrir(u)} aria-label={`Editar a ${u.nombre}`}>Editar</button>
-                </li>
+                <Fila key={u.id} id={ficha.idFila(u.id)} abierta={ficha.abierta === u.id} hecho={ficha.hechoEn(u.id)}
+                  alternar={() => ficha.abrir(u.id)} ficha={ficha.abierta === u.id && fichaDe(carga.contactos, u)}>
+                  <b>{u.nombre}</b>
+                  <span className="suave peq nombre">
+                    {[
+                      NOMBRE_PERFIL[u.perfil],
+                      u.correo ?? 'Sin correo',
+                      contacto !== u.nombre && contacto,
+                      u.caduca && `Caduca el ${fecha(u.caduca)}`,
+                      u.ultimoAcceso && `Último acceso: ${fecha(u.ultimoAcceso)}`,
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                  <span><span className={`chip ${clase}`}>{texto}</span></span>
+                </Fila>
               )
             })}
           </ul>
         </>
       )}
-
-      {carga.paso === 'listo' && abierto !== null && (
-        <Formulario
-          usuario={abierto === 'nuevo' ? null : abierto} contactos={carga.contactos} ocupado={ocupado}
-          alGuardar={b => abierto === 'nuevo'
-            ? hacer(() => invitar(supabase, b), `Invitación enviada a ${b.correo.trim()}.`)
-            : hacer(() => guardar(supabase, abierto.id, b), `Guardado: ${b.nombre.trim()}.`)}
-        />
-      )}
-
-      {carga.paso === 'listo' && abierto !== null && abierto !== 'nuevo' && (
-        <div className="fila">
-          {estado(abierto) === 'sin-entrar' && abierto.correo && (
-            <button className="btn" disabled={ocupado}
-              onClick={() => hacer(() => reenviar(supabase, abierto.id), `Invitación enviada otra vez a ${abierto.correo}.`)}>
-              Reenviar invitación
-            </button>
-          )}
-          {abierto.activo
-            ? (
-              <button className="btn peligro" disabled={ocupado}
-                onClick={() => confirm(`${abierto.nombre} dejará de poder entrar. Sus partes y documentos se conservan. ¿Dar de baja?`)
-                  && hacer(() => activar(supabase, abierto.id, false), `${abierto.nombre} está de baja.`)}>
-                Dar de baja
-              </button>
-            )
-            : (
-              <button className="btn" disabled={ocupado}
-                onClick={() => hacer(() => activar(supabase, abierto.id, true), `${abierto.nombre} puede volver a entrar.`)}>
-                Reactivar
-              </button>
-            )}
-        </div>
-      )}
     </>
   )
 }
 
-/** Los datos de una persona. Sin `usuario`, es una invitación. */
-function Formulario({ usuario, contactos, ocupado, alGuardar }: {
+/**
+ * Los datos de una persona. Sin `usuario`, es una invitación, y lleva título: va arriba de la lista.
+ * La de una que ya existe va debajo de su fila, que ya dice quién es.
+ */
+function Formulario({ usuario, contactos, ocupado, avisar, alGuardar, alCancelar }: {
   usuario: Usuario | null
   contactos: Contacto[]
   ocupado: boolean
+  avisar: Avisar
   alGuardar: (b: Borrador) => void
+  alCancelar: () => void
 }) {
   const [b, setB] = useState<Borrador>({
     nombre: usuario?.nombre ?? '', correo: usuario?.correo ?? '', perfil: usuario?.perfil ?? 'consulta',
     contacto: usuario?.contacto ?? '', caduca: usuario?.caduca ?? '',
   })
+  useCambios(b, avisar)
   const cambiar = (cambios: Partial<Borrador>) => setB(previo => ({ ...previo, ...cambios }))
-  // El botón que abrió el formulario ya no está: el foco pasa al título, para quien usa teclado o lector.
+  // La invitación se abre arriba, lejos de su botón si está en la barra de abajo: el foco pasa a su título.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), [])
 
@@ -169,8 +158,9 @@ function Formulario({ usuario, contactos, ocupado, alGuardar }: {
   }
 
   return (
-    <form className="ficha" onSubmit={enviar} aria-labelledby="titulo-usuario">
-      <h2 id="titulo-usuario" ref={titulo} tabIndex={-1}>{usuario ? usuario.nombre : 'Invitar a una persona'}</h2>
+    <form className="pila" onSubmit={enviar}
+      {...(usuario ? { 'aria-label': `Editar a ${usuario.nombre}` } : { 'aria-labelledby': 'titulo-usuario' })}>
+      {!usuario && <h2 id="titulo-usuario" ref={titulo} tabIndex={-1}>Invitar a una persona</h2>}
       <div className="campos">
         <label className="campo">
           Nombre
@@ -205,10 +195,11 @@ function Formulario({ usuario, contactos, ocupado, alGuardar }: {
           <input type="date" name="caduca" min={usuario ? undefined : hoy()} value={b.caduca} onChange={e => cambiar({ caduca: e.target.value })} />
         </label>
       </div>
-      <div>
+      <div className="fila">
         <button className="btn prim" disabled={ocupado}>
           {usuario ? (ocupado ? 'Guardando…' : 'Guardar cambios') : (ocupado ? 'Enviando…' : 'Enviar invitación')}
         </button>
+        <button type="button" className="btn" disabled={ocupado} onClick={alCancelar}>Cancelar</button>
       </div>
     </form>
   )

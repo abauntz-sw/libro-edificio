@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { fechaCorta } from './archivo.ts'
+import { Fila } from './Fila.tsx'
 import { NOMBRE_TIPO } from './parte.ts'
 import type { ParteVisto } from './resumen.ts'
 
 /**
  * Una lista de partes que ya han llegado al Libro: la frase, la fecha, la instalación y quién lo hizo.
  * Los de la persona conectada llevan la marca «Tuyo». Está en Inicio (#111) y en la pantalla Partes (#80).
- * Con `abrir`, cada fila es un botón. Con `fichaDe`, además, la ficha del parte abierto se ve debajo de su fila.
+ * Con `abrir`, cada fila es un botón. Con `fichaDe`, además, la ficha del parte abierto se ve debajo de su fila (Fila.tsx).
  */
 export function UltimosPartes<P extends ParteVisto>({ partes, etiqueta, abrir, abierto = null, conInstalacion = true, detalle, fichaDe }: {
   partes: P[]
@@ -26,36 +27,31 @@ export function UltimosPartes<P extends ParteVisto>({ partes, etiqueta, abrir, a
     <ul className="lista" aria-label={etiqueta}>
       {partes.map(p => {
         const linea = detalle?.(p)
-        const contenido = (
-          <>
-            <div>
-              <b>{p.descripcion}</b>
-              <span className="suave peq">
-                {[fechaCorta(p.fecha), conInstalacion && p.instalacion, p.quien].filter(Boolean).join(' · ')}
-              </span>
-              {linea && <span className="suave peq">{linea}</span>}
-            </div>
-            <span className="chips">
-              <span className="chip">{NOMBRE_TIPO[p.tipo]}</span>
-              {p.mio && <span className="chip ok">Tuyo</span>}
-            </span>
-          </>
-        )
         return (
-          <li key={p.id}>
-            {abrir
-              ? (
-                <button id={idDeFila(p.id)} className="item" onClick={() => abrir(p.id)}
-                  aria-expanded={fichaDe ? p.id === abierto : undefined}>{contenido}</button>
-              )
-              : <div className="item est">{contenido}</div>}
-            {fichaDe && p.id === abierto && fichaDe(p)}
-          </li>
+          <Fila
+            key={p.id} id={idDeFila(p.id)} alternar={abrir && (() => abrir(p.id))}
+            abierta={fichaDe ? p.id === abierto : undefined} ficha={fichaDe && p.id === abierto && fichaDe(p)}
+            lado={(
+              <span className="chips">
+                <span className="chip">{NOMBRE_TIPO[p.tipo]}</span>
+                {p.mio && <span className="chip ok">Tuyo</span>}
+              </span>
+            )}
+          >
+            <b>{p.descripcion}</b>
+            <span className="suave peq">
+              {[fechaCorta(p.fecha), conInstalacion && p.instalacion, p.quien].filter(Boolean).join(' · ')}
+            </span>
+            {linea && <span className="suave peq">{linea}</span>}
+          </Fila>
         )
       })}
     </ul>
   )
 }
 
+/** Con este prefijo, la pantalla Partes lleva sus fichas con useFicha: así sus filas se llaman como las de aquí. */
+export const PREFIJO = 'parte'
+
 /** El identificador de la fila de un parte, para devolverle el foco al cerrar su ficha. */
-export const idDeFila = (id: string) => `parte-${id}`
+const idDeFila = (id: string) => `${PREFIJO}-${id}`

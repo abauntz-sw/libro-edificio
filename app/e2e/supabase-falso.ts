@@ -677,6 +677,13 @@ export async function irA(pagina: Page, opcion: string) {
 export const barra = (pagina: Page) => pagina.getByRole('group', { name: /^Acciones de / })
 
 /**
+ * El botón de una fila que abre su ficha debajo (#123), por el nombre con que empieza.
+ * Su nombre accesible es la fila entera: el nombre, sus datos y sus marcas.
+ */
+export const fila = (pagina: Page, nombre: string) =>
+  pagina.getByRole('button', { name: new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+
+/**
  * Abre la web, entra en Configuración, como la administración, y elige una pestaña.
  * En el móvil, las pestañas están en la hoja «Sección», que se abre desde la barra de abajo.
  */

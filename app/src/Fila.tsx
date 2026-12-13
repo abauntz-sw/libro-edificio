@@ -1,0 +1,185 @@
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { mensajeError, SIN_RED } from './archivo.ts'
+import { type Donde, type Hecho, NUEVA } from './fichas.ts'
+
+/** Un formulario avisa así de si tiene cambios sin guardar. `quien` lo distingue de otro abierto en la misma ficha. */
+export type Avisar = (quien: string, hay: boolean) => void
+
+/**
+ * Una fila de lista que abre su ficha justo debajo, sin salir de la lista (#122, #123). Es la forma de toda la aplicación.
+ * La fila es un botón con aria-expanded. La abierta se marca con algo más que el color: negrita y la flecha hacia arriba.
+ * Sin `alternar`, la fila no se abre: por ejemplo, un tipo de documento de serie.
+ * Con `alternar` pero sin `abierta`, es un botón que lleva a otro sitio, como los últimos partes de Inicio.
+ * Qué fila está abierta lo lleva la lista, con useFicha.
+ */
+export function Fila({ id, abierta, alternar, lado, ficha, hecho, children }: {
+  /** El identificador de la fila en la página: el que da useFicha. */
+  id: string
+  abierta?: boolean
+  alternar?: () => void
+  /** Lo que va a la derecha de la fila: chips o una marca. */
+  lado?: ReactNode
+  /** La ficha, que se ve debajo de la fila cuando está abierta. */
+  ficha?: ReactNode
+  /** Lo que se acaba de hacer, debajo de la fila. Con `antes`, encima: en el sitio de la fila que se ha borrado. */
+  hecho?: Hecho
+  /** El nombre y los datos de la fila. */
+  children: ReactNode
+}) {
+  const aviso = hecho && <p className="hecho" role="status">{hecho.texto}</p>
+  const contenido = <><div>{children}</div>{lado}</>
+  return (
+    <li className={abierta ? 'abierta' : undefined}>
+      {hecho?.antes && aviso}
+      {alternar
+        ? (
+          <button id={id} type="button" className="item" aria-expanded={abierta} onClick={alternar}>
+            {contenido}
+            {abierta !== undefined && (
+              <span className="flecha" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
+                  strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+              </span>
+            )}
+          </button>
+        )
+        : <div id={id} className="item est">{contenido}</div>}
+      {!hecho?.antes && aviso}
+      {abierta && ficha}
+    </li>
+  )
+}
+
+/**
+ * Qué ficha de una lista está abierta, y cómo se abre y se cierra (#123). Es lo mismo en todas las listas:
+ * - Solo una a la vez. Al abrir otra, la anterior se cierra. Tocar la fila abierta la cierra.
+ * - Al abrirla, la pantalla la trae a la vista sin saltar: si ya se ve, no se mueve.
+ * - Al cerrarla, el foco vuelve a su fila, para seguir por la lista desde ahí.
+ * - Si tiene cambios sin guardar, pregunta antes de perderlos.
+ * - Tras guardar o borrar, dice lo hecho junto a la fila, no arriba del todo.
+ * `prefijo` distingue las filas de esta lista de las de otra en la misma página.
+ * Con `arriba`, los cambios sin guardar cuentan también en la ficha que contiene la lista: las revisiones de una instalación.
+ */
+export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
+  /** La ficha abierta al llegar: por ejemplo, el documento elegido en Inicio. */
+  inicial?: string | null
+  /** Tras cada cambio hecho con `hacer`: por ejemplo, volver a leer la lista. */
+  alHacer?: () => void
+  arriba?: Avisar
+} = {}) {
+  const [abierta, ponerAbierta] = useState<string | null>(inicial)
+  // La abierta ahora mismo. Al terminar algo que tardó, puede ser ya otra: la que se abrió mientras tanto.
+  const ahora = useRef(inicial)
+  function setAbierta(id: string | null) {
+    ahora.current = id
+    ponerAbierta(id)
+  }
+  const [hecho, setHecho] = useState<Hecho | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState('')
+  // Los formularios de la ficha abierta que tienen cambios sin guardar.
+  const cambios = useRef(new Set<string>())
+
+  const idFila = (id: string) => `${prefijo}-${id}`
+  const fila = (id: string) => document.getElementById(idFila(id))
+
+  const cambiado = useCallback<Avisar>((quien, hay) => {
+    if (hay) cambios.current.add(quien)
+    else cambios.current.delete(quien)
+    arriba?.(quien, hay)
+  }, [arriba])
+
+  /** ¿Se puede dejar la ficha abierta? Si tiene cambios sin guardar, se pregunta. */
+  const soltar = () => cambios.current.size === 0 || confirm('Hay cambios sin guardar. Si sigues, se pierden. ¿Seguir?')
+
+  /** Lleva la pantalla a la fila y a su ficha. Si ya se ven, no la mueve. */
+  function llevar(id: string) {
+    fila(id)?.closest('li')?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function enfocar(id: string) {
+    fila(id)?.focus({ preventScroll: true })
+    llevar(id)
+  }
+
+  /** Abre una ficha, o cierra la abierta si se toca otra vez su fila. Con NUEVA, abre la de algo nuevo, arriba de la lista. */
+  function abrir(id: string) {
+    if (id === abierta) {
+      if (id !== NUEVA) cerrar()
+      return
+    }
+    if (!soltar()) return
+    // flushSync pinta la ficha ya. Sin él, aún no estaría al llevar la pantalla hasta ella.
+    flushSync(() => {
+      setAbierta(id)
+      setHecho(null)
+      setError('')
+    })
+    if (id !== NUEVA) llevar(id)
+  }
+
+  /** Cierra la ficha abierta y deja el foco en su fila. */
+  function cerrar() {
+    if (!soltar()) return
+    const era = abierta
+    flushSync(() => {
+      setAbierta(null)
+      setError('')
+    })
+    if (era && era !== NUEVA) enfocar(era)
+  }
+
+  /**
+   * Tras guardar o borrar lo de la ficha `de`: la cierra sin preguntar y dice lo hecho en `donde`.
+   * Si es junto a una fila, el foco va a ella. Pero si mientras tanto se ha abierto otra ficha, esa sigue abierta y con el foco.
+   */
+  function terminar(texto: string, donde: Donde = {}, de = ahora.current) {
+    const cierra = ahora.current === de
+    flushSync(() => {
+      if (cierra) setAbierta(null)
+      setHecho({ texto, ...donde })
+    })
+    if (cierra && donde.fila) enfocar(donde.fila)
+  }
+
+  /** Hace un cambio. Si sale bien, termina. Si falla, la ficha se queda como estaba y dice el error. */
+  async function hacer(cambio: () => Promise<unknown>, texto: string, donde?: Donde) {
+    const de = ahora.current
+    setOcupado(true)
+    setError('')
+    try {
+      await cambio()
+      terminar(texto, donde, de)
+      alHacer?.()
+    } catch (e) {
+      setError(mensajeError(e as Error, SIN_RED))
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return {
+    abierta, abrir, cerrar, terminar, hacer, ocupado, error, idFila, cambiado, llevar,
+    /** Cierra sin preguntar ni mover el foco: cuando cambia la lista entera. */
+    quitar: () => setAbierta(null),
+    /** Lo hecho que no es de ninguna fila, como algo nuevo: se dice arriba de la lista. */
+    hecho: hecho && !hecho.fila ? hecho : null,
+    /** Lo hecho que se dice junto a la fila `id`. */
+    hechoEn: (id: string) => hecho?.fila === id ? hecho : undefined,
+  }
+}
+
+/**
+ * Avisa a la lista de si un formulario tiene cambios sin guardar: compara lo que hay con lo que había al abrirlo.
+ * Al cerrarse el formulario, deja de contar.
+ */
+export function useCambios(valor: unknown, avisar?: Avisar) {
+  const quien = useId()
+  const [inicial] = useState(() => JSON.stringify(valor))
+  const hay = JSON.stringify(valor) !== inicial
+  useEffect(() => {
+    avisar?.(quien, hay)
+    return () => avisar?.(quien, false)
+  }, [avisar, quien, hay])
+}

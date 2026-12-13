@@ -16,13 +16,40 @@ Todas las pantallas se eligen en el menú. Es una propuesta sobre la del #124: e
 | Consulta | Inicio · Archivo · Partes · Faltan |
 
 - **En el ordenador** está siempre a la izquierda. El botón de arriba lo pliega y deja solo los iconos. El navegador lo recuerda.
-- **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está y, para quien registra partes, un «+».
+- **En el móvil** está escondido. ☰ lo abre por encima de la pantalla. Se cierra con ✕, con Escape, tocando fuera o al elegir una opción. Arriba se ve dónde se está. Lo que se puede hacer va abajo, en la [barra de abajo](#la-barra-de-abajo-en-el-móvil).
 - **Al pie**, la persona conectada. Al pulsarla se abre «Cerrar sesión», que pregunta antes y avisa de los partes sin enviar.
-- **La Papelera** es un apartado del Archivo, «Documentos | Papelera», solo para la administración.
+- **La Papelera** es un apartado del Archivo, «Documentos | Papelera», solo para la administración. En el móvil, se pasa de uno a otro desde la barra de abajo.
 - **«Atrás»** vuelve a la pantalla anterior, como antes (#93). «Inicio» del menú vuelve hasta Inicio, como hacía «← Inicio»: desde ahí, «atrás» sale de la aplicación.
 - **Con algo a medias**, como un parte empezado, elegir otra opción pregunta antes, igual que «atrás».
 
 Qué opciones ve cada perfil está en `src/menu.ts`. La base de datos comprueba los permisos igualmente.
+
+## La barra de abajo, en el móvil
+
+En el móvil, cada pantalla enseña su contenido, y lo que se puede hacer con él va en una barra abajo, al alcance del pulgar (#131). Lo que pasa a la barra no se repite en la pantalla. En el ordenador no hay barra: todo sigue como antes.
+
+| Pantalla | Barra (en **negrita**, la principal) |
+|---|---|
+| Inicio | Buscar · **Registrar parte** |
+| Archivo | Buscar · Organizar · Caducados · Papelera |
+| Archivo, con una ficha abierta | Cerrar · Eliminar · **Descargar** |
+| Papelera | Documentos |
+| Partes | Instalación · **Registrar parte** |
+| Partes, con una ficha abierta | Cerrar · **Certificado** |
+| Subir | Elegir PDF · **Guardar** |
+| Faltan | Descargar CSV · **Subir documento** |
+| Registrar parte | Foto · Certificado · **Enviar parte** |
+| Configuración | Sección · **Añadir…** (cambia con la sección) |
+
+- **Como mucho 4 botones**, con icono y texto. La principal va a la derecha, en verde y más ancha.
+- **Cada perfil ve lo suyo:** «Registrar parte», todos menos la consulta; la Papelera, Eliminar y «Subir documento», solo la administración; «Certificado» en Registrar parte, la administración y las empresas. En Faltan, sin «Subir documento», la principal es «Descargar CSV».
+- **«Caducados»** se queda marcado mientras filtra, y arriba se dice qué se está viendo, con «Quitar». Lo mismo **«Certificado»** en Registrar parte mientras el parte lleva uno: al pulsarlo otra vez, se quita.
+- **Eliminar** sigue preguntando: la barra pasa a «No · Sí, a la papelera», y el foco va a «No».
+- **Lo secundario va en una hoja que sube desde abajo:** cómo organizar el Archivo, la instalación de Partes y la sección de Configuración. Es un diálogo: el foco se queda dentro, y se cierra con Escape, con «Listo», tocando fuera o al elegir.
+- **No tapa nada:** la barra va después del contenido y se queda pegada abajo al bajar. Al final de la página, lo último se ve entero. Respeta la zona de abajo del móvil.
+- **«Buscar»**, en Inicio, abre el Archivo con el buscador listo para escribir.
+
+**Cómo está hecho.** La barra es un hueco en el marco (`Inicio.tsx`), pero sus botones los pone cada pantalla con `<Acciones>`, que los lleva al hueco con `createPortal`. Así cada botón se queda junto a su lógica: si hay una ficha abierta, si se está enviando… En el ordenador no hay hueco, y `<Acciones>` no pinta nada. Está en `src/Acciones.tsx`. «Foto», «Certificado» y «Elegir PDF» siguen siendo un `<input type="file">` dentro de su etiqueta, para que cualquier móvil abra su selector.
 
 ## Inicio
 
@@ -33,7 +60,7 @@ Al entrar, cada persona ve lo que le toca, de arriba abajo:
 - **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes». Al tocar uno se abre su ficha en [Partes](#partes), y «Ver todos los partes» lleva a la lista entera.
 - **Documentación que falta:** cuántos documentos faltan, con un botón al informe de huecos.
 
-Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. La guarda y las empresas tienen «Registrar parte» arriba y grande.
+Un documento lleva a su ficha del Archivo, y una revisión, a registrar su parte con la instalación ya elegida, como un QR. La consulta solo mira: las revisiones no la llevan a ningún sitio. En el ordenador, la guarda y las empresas tienen «Registrar parte» arriba y grande. En el móvil está abajo, en la barra.
 
 No se filtra por perfil en la pantalla: la base de datos devuelve a cada persona lo suyo. Una empresa solo recibe lo de sus instalaciones, y ve sus nombres debajo de los botones.
 
@@ -43,10 +70,10 @@ Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red p
 
 Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos los perfiles los consultan; nadie los cambia ni los borra.
 
-- **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre.
+- **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre. En el móvil se elige en una hoja, y «Registrar parte», en la barra, abre el formulario con esa instalación.
 - **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
 - **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
-- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar» la cierra y deja el foco en su fila.
+- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar», o tocar otra vez la fila, la cierra y deja el foco en su fila. Es la forma de todas las listas: ver [Listas con ficha](#listas-con-ficha).
 - **El certificado** se descarga como en el Archivo.
 - **Las fotos** se ven en miniatura. Al tocar una se ve en grande, en un diálogo que se cierra con «Cerrar», Escape, «atrás» o tocando fuera. Sin cobertura, la foto que no baja se dice y se puede reintentar.
 
@@ -79,17 +106,23 @@ La vista respeta los permisos: una empresa solo ve los huecos de su instalación
 
 Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la administración, la guarda y las empresas. La consulta no.
 
-1. **¿Dónde?** Las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya.
-2. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
-   - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima. La calcula la base de datos al guardar el parte.
-   - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy.
-3. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
-4. **Una frase**.
-5. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.
-6. **Añadir certificado**, si se quiere. Solo para la administración y las empresas: la guarda no archiva documentos. Un PDF de hasta 25 MB.
-7. **Enviar parte**.
+1. **La fecha**, arriba. Empieza siendo hoy, en la hora del aparato, y se puede cambiar a un día anterior, no a uno futuro. La base de datos tampoco admite una fecha futura.
+2. **¿Dónde?** Una lista desplegable con las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya. Es una lista y no un botón por instalación porque un edificio puede tener muchas.
+3. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
+   - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
+   - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.
+   - Si la revisión ya consta hecha después de la fecha del parte, la pantalla lo dice: un parte de antes no la mueve, porque una revisión no va hacia atrás.
+4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
+5. **Una frase**.
+6. **Técnico, horas y materiales**, plegados para que el formulario siga siendo corto: se abren al tocarlos. Las horas admiten coma («1,5»), y los materiales van uno por línea.
+   - **Las empresas tienen el técnico a la vista, y es obligatorio.** Comparten código de acceso, y sin el nombre no se sabe quién hizo el parte. La base de datos tampoco lo admite sin técnico, pero solo a quien entra como empresa: los partes históricos, que se cargan sin usuario, no lo necesitan.
+7. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.
+8. **Añadir certificado**, si se quiere. Solo para la administración y las empresas: la guarda no archiva documentos. Un PDF de hasta 25 MB.
+9. **Enviar parte**.
 
-El parte se guarda en la tabla `partes`, con la fecha de hoy del aparato. La base de datos pone el edificio, el autor y la empresa, y vuelve a comprobar que ese perfil pueda registrarlo.
+Si falta algo o algo está mal (la fecha, el técnico o las horas), la pantalla lo dice y lleva a ese campo. Si estaba plegado, lo despliega.
+
+El parte se guarda en la tabla `partes`, con la fecha elegida. El certificado, si lo lleva, se archiva con esa misma fecha. La base de datos pone el edificio, el autor y la empresa, y vuelve a comprobar que ese perfil pueda registrarlo.
 
 El identificador del parte se crea en el móvil al empezarlo. Si el envío falla y se repite, la base de datos ve que ya lo tiene y no lo duplica.
 
@@ -101,11 +134,24 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
+## Listas con ficha
+
+En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**, dentro de la lista (#122, #123): el Archivo, Partes y las listas de Configuración. Así, con muchas filas, no hay que volver arriba para ver la ficha ni bajar otra vez para seguir.
+
+- **La fila es un botón**, con `aria-expanded`. La abierta se ve marcada con algo más que el color: negrita y la flecha hacia arriba.
+- **Solo una abierta a la vez.** Al abrir otra, la anterior se cierra. Tocar la fila abierta la cierra.
+- **Al abrirla**, la pantalla la trae a la vista con `scrollIntoView({ block: 'nearest' })`: si ya se ve, no se mueve. En el móvil deja sitio a la barra de arriba y a la de abajo.
+- **Al cerrarla o guardar**, la lista sigue donde estaba, con el foco en la fila. El aviso de «Guardado» sale debajo de ella, no arriba del todo. Si se ha borrado, el aviso sale en su sitio.
+- **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
+- **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
+
+Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.
+
 ## Configuración
 
 Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, abajo en el menú. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
 
-Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo.
+Cada fila abre su ficha debajo, como en todas las listas: ver [Listas con ficha](#listas-con-ficha). Las revisiones previstas, que van dentro de la ficha de su instalación, también. Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo: solo se pregunta al abrir otra ficha.
 
 ### Instalaciones
 
@@ -167,7 +213,9 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 2. **Si no hay red**, la pantalla lo dice y el parte queda pendiente. En Inicio se ve cuántos quedan, con un botón «Enviar ahora».
 3. **Se reintenta solo** al abrir la aplicación, al volver la conexión y al volver a la pestaña. No se depende de que el navegador envíe en segundo plano, porque Safari, en iPhone, no lo hace.
 4. **Nunca se duplica.** El identificador del parte lo crea el móvil, y la base de datos ignora uno que ya tiene. Da igual si la respuesta se perdió por el camino.
-5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo descarta.
+5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo corrige o lo descarta.
+   **«Corregir»** lo abre en el formulario con todo lo que llevaba: instalación, revisión, textos, certificado y fotos. Se envía con el mismo identificador, así que no se duplica. El rechazado se quita del móvil solo cuando el corregido llega o queda guardado en su lugar. Si el parte ya llegó y solo faltan fotos, no se corrige: los partes no se cambian. Si su certificado ya estaba en el Archivo, se queda con la fecha y la instalación con que llegó (#90).
+   Un parte que guardó en el móvil una versión anterior de la app no lleva técnico, horas ni materiales. Se envía igual, y si es de una empresa, la base de datos lo rechaza por falta de técnico: se conserva con ese motivo.
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
 
@@ -205,7 +253,7 @@ Abre la dirección que aparece, normalmente `http://localhost:5173`.
 
 ### Tests de extremo a extremo
 
-Están en `e2e/`. Comprueban, cortando y devolviendo la red, que un parte llega al reconectar y no se duplica, también con su certificado. No usan ningún proyecto de Supabase: `e2e/supabase-falso.ts` contesta por él con datos ficticios.
+Están en `e2e/`. Comprueban, cortando y devolviendo la red, que un parte llega al reconectar y no se duplica, también con su certificado, y que llega con su fecha, su técnico, sus horas y sus materiales. No usan ningún proyecto de Supabase: `e2e/supabase-falso.ts` contesta por él con datos ficticios.
 
 La primera vez hay que descargar el navegador: `npx playwright install chromium`. En Windows también sirve Edge, sin descargar nada: `PLAYWRIGHT_CANAL=msedge npm run e2e` (en PowerShell, `$env:PLAYWRIGHT_CANAL='msedge'; npm run e2e`).
 
@@ -254,13 +302,14 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
 | `src/Partes.tsx` y `src/partes.ts` | La pantalla Partes: la lista por páginas, la ficha y las fotos |
 | `src/UltimosPartes.tsx` | Una lista de partes, la de Inicio y la de Partes |
+| `src/Fila.tsx` y `src/fichas.ts` | Las listas que abren la ficha debajo de cada fila: `Fila`, `useFicha` y dónde va el aviso |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |
-| `src/estilos.css` | Colores y letras, tomados del prototipo |
+| `src/estilos.css` | Colores, letras y formas. Las letras son las del prototipo; los colores y las esquinas de 8 px, los del #127 |
 | `src/cola.ts` | Los partes guardados en el móvil hasta que llegan |
 | `src/recuerdo.ts` | Lo último que se leyó bien, para trabajar sin red |
-| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados |
+| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados, con «Corregir» y «Descartar» |
 | `public/` | Iconos de la app |
 | `tests/` | Tests |
 | `e2e/` y `playwright.config.ts` | Tests de extremo a extremo |

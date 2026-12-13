@@ -1,12 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type MouseEvent, type Ref, useEffect, useId, useRef, useState } from 'react'
 import type { Acceso } from './acceso.ts'
+import { Accion, Acciones, Hoja, useConBarra } from './Acciones.tsx'
 import { bajarDocumento, fechaCorta as fecha, guardarPdf, mensajeError, SIN_RED } from './archivo.ts'
 import { NOMBRE_TIPO } from './parte.ts'
 import {
   bajarFoto, detalles, fechaYHora, juntar, leerNombres, leerParte, leerPartes, type Nombres, type ParteCompleto, textoHoras,
 } from './partes.ts'
-import { idDeFila, UltimosPartes } from './UltimosPartes.tsx'
+import { useFicha } from './Fila.tsx'
+import { PREFIJO, UltimosPartes } from './UltimosPartes.tsx'
 
 type Carga =
   | { paso: 'cargando' }
@@ -17,12 +19,16 @@ type Carga =
  * Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo, de todas las instalaciones o de una.
  * Llegan de 20 en 20. Al tocar uno, su ficha se abre debajo, con sus fotos y su certificado.
  * No se cambia nada: un parte no se edita ni se borra.
+ *
+ * En el móvil, la instalación se elige en una hoja, desde la barra de abajo (#131).
  */
-export function Partes({ supabase, acceso, inicial = '' }: {
+export function Partes({ supabase, acceso, inicial = '', registrar }: {
   supabase: SupabaseClient
   acceso: Acceso
   /** Un parte que se abre al llegar, desde los últimos partes de Inicio. */
   inicial?: string
+  /** Para quien registra partes, en la barra de abajo del móvil: el formulario, con la instalación elegida. */
+  registrar?: (instalacion: string) => void
 }) {
   const [nombres, setNombres] = useState<Nombres | null>(null)
   // Los nombres se leen una vez: al cambiar de instalación solo se piden los partes.
@@ -31,12 +37,18 @@ export function Partes({ supabase, acceso, inicial = '' }: {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   const [mas, setMas] = useState({ cargando: false, error: '' })
-  const [abierto, setAbierto] = useState<string | null>(inicial || null)
+  // Como en las demás listas, solo una ficha abierta, y al cerrarla el foco vuelve a su fila (#123).
+  const ficha = useFicha(PREFIJO, { inicial: inicial || null })
+  const abierto = ficha.abierta
   // El parte de Inicio, si ya no está entre los primeros de la lista: se enseña aparte, encima.
   const [suelto, setSuelto] = useState<ParteCompleto | null>(null)
   // Cada lista nueva (otra instalación, Reintentar) cuenta una vuelta: lo que llegue de una vuelta anterior se tira.
   const vuelta = useRef(0)
-  const ficha = useRef<HTMLElement>(null)
+  // La ficha abierta, para llevar la pantalla hasta ella al llegar desde Inicio.
+  const vista = useRef<HTMLElement>(null)
+  const conBarra = useConBarra()
+  // En el móvil, la hoja para elegir la instalación.
+  const [eligiendo, setEligiendo] = useState(false)
 
   useEffect(() => {
     let vigente = true
@@ -61,7 +73,7 @@ export function Partes({ supabase, acceso, inicial = '' }: {
     if (buscado.current || !listo || !nombres) return
     buscado.current = true
     if (listo.partes.some(p => p.id === inicial)) return
-    leerParte(supabase, acceso, nombres, inicial).then(p => p ? setSuelto(p) : setAbierto(null), () => setAbierto(null))
+    leerParte(supabase, acceso, nombres, inicial).then(p => p ? setSuelto(p) : ficha.quitar(), () => ficha.quitar())
   }, [listo, nombres, supabase, acceso, inicial])
 
   // Si se llega con un parte elegido, se lleva la pantalla a su ficha en cuanto aparece. Una sola vez.
@@ -70,14 +82,14 @@ export function Partes({ supabase, acceso, inicial = '' }: {
   useEffect(() => {
     if (llevado.current || !hayFicha) return
     llevado.current = true
-    ficha.current?.scrollIntoView({ block: 'nearest' })
+    vista.current?.scrollIntoView({ block: 'nearest' })
   }, [hayFicha])
 
   function elegirInstalacion(id: string | null) {
     setInstalacion(id)
     setCarga({ paso: 'cargando' })
     setMas({ cargando: false, error: '' })
-    setAbierto(null)
+    ficha.quitar()
     setSuelto(null)
   }
 
@@ -100,25 +112,32 @@ export function Partes({ supabase, acceso, inicial = '' }: {
     }
   }
 
-  /** Abre o cierra la ficha de un parte, debajo de su fila. */
-  function alternar(id: string) {
-    setAbierto(a => a === id ? null : id)
-  }
-
-  /** Cierra la ficha y deja el foco en su fila, para seguir por la lista desde ahí. */
-  function cerrar(id: string) {
-    setAbierto(null)
-    document.getElementById(idDeFila(id))?.focus()
-  }
-
   const unaInstalacion = instalacion !== null
   const nombreInstalacion = nombres?.instalaciones.find(i => i.id === instalacion)?.nombre
 
   return (
     <>
+      {/* Con una ficha abierta, la barra es la de la ficha. */}
+      {!hayFicha && (
+        <Acciones>
+          <Accion icono="instalacion" nombre="Instalación" disabled={!nombres} onClick={() => setEligiendo(true)} />
+          {registrar && <Accion icono="anadir" nombre="Registrar parte" principal onClick={() => registrar(instalacion ?? '')} />}
+        </Acciones>
+      )}
+      {conBarra && nombres && (
+        <Hoja titulo="Instalación" abierta={eligiendo} cerrar={() => setEligiendo(false)}>
+          <div className="arbol" role="group" aria-label="Instalaciones">
+            {[{ id: null, nombre: 'Todas' }, ...nombres.instalaciones].map(i => (
+              <button key={i.id ?? ''} className="nodo" aria-pressed={instalacion === i.id}
+                onClick={() => { setEligiendo(false); if (instalacion !== i.id) elegirInstalacion(i.id) }}>{i.nombre}</button>
+            ))}
+          </div>
+        </Hoja>
+      )}
+
       <div className="pila">
         <h1>Partes</h1>
-        {nombres && (
+        {nombres && !conBarra && (
           <label className="campo filtro">
             Instalación
             <select value={instalacion ?? ''} onChange={e => elegirInstalacion(e.target.value || null)}>
@@ -140,19 +159,23 @@ export function Partes({ supabase, acceso, inicial = '' }: {
 
       {listo && (
         <div className="pila">
-          <p className="suave peq" role="status">{cuantos(listo.partes.length, listo.hayMas)}</p>
+          <p className="suave peq" role="status">
+            {cuantos(listo.partes.length, listo.hayMas)}
+            {/* En el móvil no se ve el selector: aquí se dice de qué instalación son. */}
+            {conBarra && ` · ${unaInstalacion ? nombreInstalacion ?? 'una instalación' : 'todas las instalaciones'}`}
+          </p>
 
           {suelto && suelto.id === abierto && (
-            <FichaParte ref={ficha} supabase={supabase} parte={suelto} cerrar={() => { setAbierto(null); setSuelto(null) }} />
+            <FichaParte ref={vista} supabase={supabase} parte={suelto} cerrar={() => { ficha.quitar(); setSuelto(null) }} />
           )}
 
           {listo.partes.length === 0
             ? <p className="lista vacio">{unaInstalacion ? `Aún no hay partes de ${nombreInstalacion ?? 'esta instalación'}.` : 'Aún no hay partes.'}</p>
             : (
               <UltimosPartes
-                partes={listo.partes} etiqueta="Partes" abrir={alternar} abierto={abierto} conInstalacion={!unaInstalacion}
+                partes={listo.partes} etiqueta="Partes" abrir={ficha.abrir} abierto={abierto} conInstalacion={!unaInstalacion}
                 detalle={detalles}
-                fichaDe={p => <FichaParte key={p.id} ref={ficha} supabase={supabase} parte={p} cerrar={() => cerrar(p.id)} />}
+                fichaDe={p => <FichaParte key={p.id} ref={vista} supabase={supabase} parte={p} cerrar={ficha.cerrar} />}
               />
             )}
 
@@ -182,6 +205,7 @@ function FichaParte({ ref, supabase, parte: p, cerrar }: {
 }) {
   const [bajando, setBajando] = useState(false)
   const [error, setError] = useState('')
+  const conBarra = useConBarra()
 
   async function descargar() {
     if (!p.certificado) return
@@ -200,7 +224,7 @@ function FichaParte({ ref, supabase, parte: p, cerrar }: {
     <article ref={ref} className="ficha" aria-label={`Ficha del parte del ${fecha(p.fecha)}`}>
       <div className="fila" style={{ justifyContent: 'space-between' }}>
         <h2>{NOMBRE_TIPO[p.tipo]} del {fecha(p.fecha)}</h2>
-        <button className="btn" onClick={cerrar}>Cerrar</button>
+        {!conBarra && <button className="btn" onClick={cerrar}>Cerrar</button>}
       </div>
       <p className="frase">{p.descripcion}</p>
       <dl>
@@ -214,13 +238,20 @@ function FichaParte({ ref, supabase, parte: p, cerrar }: {
         <dt>Recibido</dt><dd>{fechaYHora(p.recibido)}</dd>
       </dl>
       {error && <p className="error" role="alert">{error}</p>}
-      {p.certificado && (
+      {p.certificado && !conBarra && (
         <div>
           <button className="btn prim" onClick={descargar} disabled={bajando}>
             {bajando ? 'Descargando…' : 'Descargar el certificado'}
           </button>
         </div>
       )}
+      {/* En el móvil, en la barra de abajo. */}
+      <Acciones>
+        <Accion icono="cerrar" nombre="Cerrar" onClick={cerrar} />
+        {p.certificado && (
+          <Accion icono="descargar" nombre={bajando ? 'Descargando…' : 'Certificado'} principal disabled={bajando} onClick={descargar} />
+        )}
+      </Acciones>
       {p.fotos.length > 0 && <Fotos supabase={supabase} ids={p.fotos} />}
     </article>
   )

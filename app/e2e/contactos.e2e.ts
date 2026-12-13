@@ -1,6 +1,6 @@
 // Issue #20: la administración da de alta, cambia y borra las empresas y personas del edificio.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirConfiguracion, abrirMenu, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, abrirMenu, fila, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -33,7 +33,7 @@ test('añade una empresa, la cambia y, como no se usa, la borra', async ({ page,
   const nueva = () => supabase.contactos.find(c => c.nombre === 'Fontanería Ficticia SL')
   expect(nueva()).toMatchObject({ edificio_id: 'e1', tipo: 'empresa', rol: 'mantenedora', telefono: '600 000 009', email: null })
 
-  await page.getByRole('button', { name: 'Editar Fontanería Ficticia SL' }).click()
+  await fila(page, 'Fontanería Ficticia SL').click()
   await page.getByLabel('Correo (opcional)').fill('fontaneria@example.com')
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByRole('status')).toHaveText('Guardado: Fontanería Ficticia SL.')
@@ -41,7 +41,7 @@ test('añade una empresa, la cambia y, como no se usa, la borra', async ({ page,
 
   let pregunta = ''
   page.on('dialog', d => { pregunta = d.message(); void d.accept() })
-  await page.getByRole('button', { name: 'Editar Fontanería Ficticia SL' }).click()
+  await fila(page, 'Fontanería Ficticia SL').click()
   await page.getByRole('button', { name: 'Borrar' }).click()
   await expect(page.getByRole('status')).toHaveText('Borrado: Fontanería Ficticia SL.')
   expect(pregunta).toBe('¿Borrar «Fontanería Ficticia SL»?')
@@ -53,7 +53,7 @@ test('una empresa en uso no se borra, y si mantiene instalaciones su papel no ca
   await supabase.instalar(context)
   await entrar(page)
 
-  await page.getByRole('button', { name: 'Editar Calor Ficticio SL' }).click()
+  await fila(page, 'Calor Ficticio SL').click()
   await expect(page.getByText('En uso: 1 instalación. Mientras se use, no se puede borrar.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
   await expect(page.locator('select[name=rol]')).toBeDisabled()
@@ -63,8 +63,10 @@ test('una empresa en uso no se borra, y si mantiene instalaciones su papel no ca
   await expect(page.getByText(/Su papel no se puede cambiar porque mantiene instalaciones/)).toBeVisible()
 
   // La guarda se encarga de una revisión: no se borra, pero su papel sí se puede cambiar.
-  await page.getByRole('button', { name: '← Empresas y personas' }).click()
-  await page.getByRole('button', { name: 'Editar Guarda de Ejemplo' }).click()
+  // Al abrir su ficha, la de la empresa se cierra: solo hay una abierta.
+  await fila(page, 'Guarda de Ejemplo').click()
+  await expect(fila(page, 'Calor Ficticio SL')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('select[name=rol]')).toHaveCount(1)
   await expect(page.getByText('En uso: 1 revisión. Mientras se use, no se puede borrar.')).toBeVisible()
   await expect(page.locator('select[name=rol]')).toBeEnabled()
   await expect(page.locator('select[name=tipo]')).toHaveValue('persona')
@@ -77,12 +79,51 @@ test('si la base de datos no deja borrarla, lo dice y no se pierde nada', async 
   await entrar(page)
 
   // Mientras tanto, alguien la ha puesto como responsable de una revisión.
-  await page.getByRole('button', { name: 'Editar Pinturas Ficticias SL' }).click()
+  await fila(page, 'Pinturas Ficticias SL').click()
   supabase.revisionesPrevistas.push({ instalacion_id: 'i-calor', responsable_id: 'c-nueva' })
   page.on('dialog', d => void d.accept())
   await page.getByRole('button', { name: 'Borrar' }).click()
   await expect(page.getByRole('alert')).toHaveText('Está en uso, así que no se puede borrar. Vuelve a la lista para ver dónde.')
   expect(supabase.contactos.find(c => c.id === 'c-nueva')).toBeDefined()
+})
+
+test('la ficha se abre debajo de su fila, y con cambios sin guardar pregunta antes de perderlos (#123)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  await entrar(page)
+  const empresa = lista(page).getByRole('listitem').filter({ has: fila(page, 'Calor Ficticio SL') })
+
+  await fila(page, 'Calor Ficticio SL').click()
+  await expect(fila(page, 'Calor Ficticio SL')).toHaveAttribute('aria-expanded', 'true')
+  // La ficha está dentro de la lista, en el mismo elemento que su fila.
+  await expect(empresa.getByLabel('Teléfono (opcional)')).toBeVisible()
+  await empresa.getByLabel('Teléfono (opcional)').fill('600 000 010')
+
+  // Con un cambio sin guardar, abrir otra pregunta. Si no se acepta, todo sigue como estaba.
+  const preguntas: string[] = []
+  page.once('dialog', d => { preguntas.push(d.message()); void d.dismiss() })
+  await fila(page, 'Guarda de Ejemplo').click()
+  expect(preguntas).toEqual(['Hay cambios sin guardar. Si sigues, se pierden. ¿Seguir?'])
+  await expect(empresa.getByLabel('Teléfono (opcional)')).toHaveValue('600 000 010')
+  await expect(fila(page, 'Guarda de Ejemplo')).toHaveAttribute('aria-expanded', 'false')
+
+  // Si se acepta, se pierde el cambio y se abre la otra.
+  page.once('dialog', d => void d.accept())
+  await fila(page, 'Guarda de Ejemplo').click()
+  await expect(fila(page, 'Guarda de Ejemplo')).toHaveAttribute('aria-expanded', 'true')
+  await expect(empresa.getByLabel('Teléfono (opcional)')).toHaveCount(0)
+  expect(supabase.contactos.find(c => c.nombre === 'Calor Ficticio SL')?.telefono).not.toBe('600 000 010')
+
+  // Sin cambios, tocar la fila abierta la cierra sin preguntar, y el foco se queda en ella.
+  await fila(page, 'Guarda de Ejemplo').click()
+  await expect(fila(page, 'Guarda de Ejemplo')).toHaveAttribute('aria-expanded', 'false')
+  await expect(fila(page, 'Guarda de Ejemplo')).toBeFocused()
+
+  // «Cancelar» también la cierra y devuelve el foco a su fila.
+  await fila(page, 'Calor Ficticio SL').click()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(fila(page, 'Calor Ficticio SL')).toHaveAttribute('aria-expanded', 'false')
+  await expect(fila(page, 'Calor Ficticio SL')).toBeFocused()
 })
 
 test('la guarda no ve Empresas y personas', async ({ page, context }) => {

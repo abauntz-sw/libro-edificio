@@ -1,6 +1,6 @@
 // #93: el botón «atrás» del móvil vuelve a la pantalla anterior en vez de cerrar la aplicación.
 import { expect, test } from '@playwright/test'
-import { abrir, irA, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, elegirDonde, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -35,7 +35,7 @@ test('«Inicio» del menú y luego «atrás» no vuelven al formulario dos veces
 test('con el parte empezado, «atrás» pregunta y se puede quedar', async ({ page }) => {
   await abrir(page)
   await irA(page, 'Registrar parte')
-  await page.getByRole('button', { name: 'Protección contra incendios' }).click()
+  await elegirDonde(page, 'Protección contra incendios')
   await page.getByLabel('Cuéntalo en una frase').fill('A medias')
 
   // Dice que no: se queda en el formulario, con lo escrito.

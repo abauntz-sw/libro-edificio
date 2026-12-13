@@ -196,6 +196,11 @@ export class SupabaseFalso {
   bajados: string[] = []
   modo: Modo = 'aceptar'
   modoFotos: ModoFotos = 'aceptar'
+  /**
+   * El día de hoy para este Supabase, si no es el de verdad. Como la base de datos (#94), no admite un parte
+   * con fecha posterior a mañana. Con un hoy atrasado, se prueba un móvil con el reloj adelantado.
+   */
+  hoy?: string
   /** Peticiones que no sabe contestar. Si hay alguna, el test lo dice. */
   desconocidas: string[] = []
   private contexto?: BrowserContext
@@ -343,6 +348,10 @@ export class SupabaseFalso {
       const id = String(fila.id)
       this.envios.push(id)
       this.llegadas.push(`parte ${id}`)
+      if (String(fila.fecha) > manana(this.hoy)) {
+        const message = `La fecha del parte (${fila.fecha}) es posterior a hoy. Revisa la fecha del móvil y vuelve a registrarlo.`
+        return ruta.fulfill({ status: 400, headers: CORS, json: { code: '23514', message, details: null, hint: null } })
+      }
       if (this.modo === 'rechazar') {
         return ruta.fulfill({ status: 403, headers: CORS, json: { code: '42501', message: 'new row violates row-level security policy for table "partes"', details: null, hint: null } })
       }
@@ -590,6 +599,13 @@ export class SupabaseFalso {
 }
 
 /** Ordena como PostgREST: `order=fecha.desc,id.asc`. */
+/** El día siguiente a `hoy`, o a hoy en hora universal como la base de datos, en AAAA-MM-DD. */
+function manana(hoy?: string): string {
+  const d = hoy ? new Date(`${hoy}T00:00:00Z`) : new Date()
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
 function ordenar<T extends object>(filas: T[], orden: string): T[] {
   const criterios = orden.split(',').filter(c => c !== '').map(c => c.split('.') as [keyof T, string])
   return [...filas].sort((a, b) => {
@@ -657,21 +673,53 @@ export async function irA(pagina: Page, opcion: string) {
   await (await abrirMenu(pagina)).getByRole('button', { name: opcion, exact: true }).click()
 }
 
-/** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
+/** La barra de abajo del móvil (#131), con las acciones de la pantalla. En el ordenador no está. */
+export const barra = (pagina: Page) => pagina.getByRole('group', { name: /^Acciones de / })
+
+/**
+ * El botón de una fila que abre su ficha debajo (#123), por el nombre con que empieza.
+ * Su nombre accesible es la fila entera: el nombre, sus datos y sus marcas.
+ */
+export const fila = (pagina: Page, nombre: string) =>
+  pagina.getByRole('button', { name: new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
+
+/**
+ * Abre la web, entra en Configuración, como la administración, y elige una pestaña.
+ * En el móvil, las pestañas están en la hoja «Sección», que se abre desde la barra de abajo.
+ */
 export async function abrirConfiguracion(pagina: Page, pestana: string) {
   await abrir(pagina)
   await irA(pagina, 'Configuración')
+  await pagina.getByRole('heading', { name: 'Configuración', level: 1 }).waitFor()
+  const seccion = barra(pagina).getByRole('button', { name: 'Sección' })
+  const movil = await seccion.isVisible()
+  if (movil) await seccion.click()
   await pestanaDe(pagina, pestana).click()
-  await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  if (movil) {
+    // La hoja se cierra al elegir, y arriba se ve el nombre de la sección.
+    await expect(pagina.getByRole('dialog', { name: 'Sección' })).toBeHidden()
+    await expect(pagina.getByRole('heading', { name: pestana, level: 2, exact: true })).toBeVisible()
+  } else {
+    await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
+  }
 }
 
 /** Una pestaña de Configuración. Sus nombres se repiten en las listas: por eso se busca en su grupo. */
 export const pestanaDe = (pagina: Page, pestana: string) =>
   pagina.getByRole('group', { name: 'Qué configurar' }).getByRole('button', { name: pestana, exact: true })
 
+/** La lista desplegable «¿Dónde?» del formulario de parte. */
+export const donde = (pagina: Page) => pagina.getByRole('combobox', { name: '¿Dónde?' })
+
+/** La instalación elegida en «¿Dónde?». Sin elegir, «Elige la instalación». */
+export const instalacionElegida = (pagina: Page) => donde(pagina).locator('option:checked')
+
+/** Elige una instalación en «¿Dónde?». */
+export const elegirDonde = (pagina: Page, instalacion: string) => donde(pagina).selectOption({ label: instalacion })
+
 /** Rellena un parte que cierra la revisión de extintores. */
 export async function rellenarParte(pagina: Page, frase: string) {
-  await pagina.getByRole('button', { name: 'Protección contra incendios' }).click()
+  await elegirDonde(pagina, 'Protección contra incendios')
   await pagina.getByRole('button', { name: /Revisión de extintores/ }).click()
   await pagina.getByRole('button', { name: 'Comprobación' }).click()
   await pagina.getByLabel('Cuéntalo en una frase').fill(frase)

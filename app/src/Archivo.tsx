@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Fragment, type ReactNode, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import type { Acceso } from './acceso.ts'
 import { Accion, Acciones, Hoja, useConBarra } from './Acciones.tsx'
 import {
@@ -8,6 +7,8 @@ import {
   fechaCorta as fecha, grupos, guardarPdf, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
   pideAtencion, SIN_RED, textoCaducidad,
 } from './archivo.ts'
+import { enSuSitio } from './fichas.ts'
+import { Fila, useFicha } from './Fila.tsx'
 
 type Carga =
   | { paso: 'cargando' }
@@ -27,7 +28,8 @@ function Marca({ c }: { c: Caducidad }) {
 
 /**
  * El Archivo: los documentos del Libro que ve esta persona, con buscador, organizados por instalación,
- * tipo o año. Al abrir uno se ve su ficha y se puede descargar. La administración, además, lo manda a la papelera.
+ * tipo o año. Al abrir uno se ve su ficha, debajo de él en la lista (#122), y se puede descargar.
+ * La administración, además, lo manda a la papelera.
  *
  * En el móvil, «Organizar», «Caducados» y la Papelera van en la barra de abajo, y los grupos, en una hoja (#131).
  */
@@ -50,9 +52,10 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apart
   const [grupo, setGrupo] = useState<string | null>(null)
   const [soloAtencion, setSoloAtencion] = useState(false)
   const [mostrar, setMostrar] = useState(DE_UNA_VEZ)
-  const [abierto, setAbierto] = useState<string | null>(inicial || null)
-  const [aviso, setAviso] = useState('')
-  const ficha = useRef<HTMLElement>(null)
+  const ficha = useFicha('documento', { inicial: inicial || null })
+  const abierto = ficha.abierta
+  // La ficha que no está en la lista: el documento de Inicio, si la búsqueda o el grupo lo dejan fuera, o no está entre los primeros.
+  const suelta = useRef<HTMLElement>(null)
   const buscador = useRef<HTMLInputElement>(null)
   const esEmpresa = acceso.perfil === 'empresa'
   const conBarra = useConBarra()
@@ -85,33 +88,37 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apart
       .filter(d => !soloAtencion || pideAtencion(d, dia))
   }, [listo, texto, agrupar, grupo, soloAtencion, dia])
   const documento = listo?.documentos.find(d => d.id === abierto)
+  const visibles = encontrados.slice(0, mostrar)
+  const enLista = visibles.some(d => d.id === abierto)
 
   // Si se llega con un documento elegido, se lleva la pantalla a su ficha en cuanto llega su tanda. Una sola vez.
   const llevado = useRef(!inicial)
   useEffect(() => {
     if (llevado.current || !documento) return
     llevado.current = true
-    ficha.current?.scrollIntoView()
-  }, [documento])
+    if (enLista) ficha.llevar(documento.id)
+    else suelta.current?.scrollIntoView()
+  }, [documento, enLista, ficha])
 
   /** Cualquier cambio de búsqueda o de grupo vuelve a los primeros de la lista. */
   const desdeArriba = <T,>(poner: (valor: T) => void) => (valor: T) => { poner(valor); setMostrar(DE_UNA_VEZ) }
 
-  function abrir(id: string) {
-    // flushSync pinta la ficha ya. Sin él, aún no existiría al llevar la pantalla hasta ella.
-    flushSync(() => {
-      setAbierto(id)
-      setAviso('')
-    })
-    // En el móvil la ficha va debajo de los grupos: sin esto, parece que no pasa nada.
-    ficha.current?.scrollIntoView()
+  /** Tras mandarlo a la papelera, se quita de la lista, y el aviso sale en su sitio. */
+  function enviado(d: Documento) {
+    const donde = enSuSitio(visibles.map(v => v.id), d.id)
+    // Con lo que haya en este momento, no con lo que había al pulsar: entretanto puede haber cambiado.
+    setCarga(c => c.paso === 'listo' ? { ...c, documentos: c.documentos.filter(x => x.id !== d.id) } : c)
+    ficha.terminar(`«${d.titulo}» está en la papelera. Se puede recuperar desde allí.`, donde, d.id)
   }
 
-  function quitarDeLaLista(id: string) {
-    // Con lo que haya en este momento, no con lo que había al pulsar: entretanto puede haber cambiado.
-    setCarga(c => c.paso === 'listo' ? { ...c, documentos: c.documentos.filter(d => d.id !== id) } : c)
-    setAbierto(a => a === id ? null : a)
-  }
+  const fichaDe = (d: Documento, ref?: Ref<HTMLElement>) => listo && (
+    // key: cada documento estrena su ficha, sin el error ni la espera del anterior.
+    <Ficha
+      key={d.id} ref={ref}
+      supabase={supabase} acceso={acceso} documento={d} catalogo={listo.catalogo} dia={dia} completo={listo.completo}
+      cerrar={ficha.cerrar} enviado={() => enviado(d)}
+    />
+  )
 
   const losGrupos = listo ? grupos(listo.documentos, agrupar, listo.catalogo, esEmpresa) : []
 
@@ -200,35 +207,24 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apart
               </span>
             </div>
 
-            {/* Ocupa el sitio de la ficha que se acaba de eliminar, para que se vea sin mover la pantalla. */}
-            {aviso && <p className="hecho" role="status">{aviso}</p>}
+            {/* El aviso de un documento que no estaba en la lista sale donde estaba su ficha. */}
+            {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
 
-            {/* key: cada documento estrena su ficha, sin el error ni la espera del anterior. */}
-            {documento && (
-              <Ficha
-                key={documento.id} ref={ficha}
-                supabase={supabase} acceso={acceso} documento={documento} catalogo={listo.catalogo} dia={dia} completo={listo.completo}
-                cerrar={() => setAbierto(null)}
-                enviado={() => { quitarDeLaLista(documento.id); setAviso(`«${documento.titulo}» está en la papelera. Se puede recuperar desde allí.`) }}
-              />
-            )}
+            {/* Un documento abierto que no está en la lista: su ficha va encima de ella. */}
+            {documento && !enLista && fichaDe(documento, suelta)}
 
             {encontrados.length === 0
               ? <p className="lista vacio">No hay documentos con esa búsqueda. Prueba con otra palabra o quita el filtro.</p>
               : (
                 <ul className="lista" aria-label="Documentos">
-                  {encontrados.slice(0, mostrar).map(d => (
-                    <li key={d.id}>
-                      <button className="item" onClick={() => abrir(d.id)} aria-current={d.id === abierto || undefined}>
-                        <div>
-                          <b>{d.titulo}</b>
-                          <span className="suave peq">
-                            {listo.catalogo.tipos.get(d.tipo) ?? d.tipo} · {fecha(d.fecha)}{d.emisor && ` · ${d.emisor}`}
-                          </span>
-                        </div>
-                        <Marca c={caducidad(d.caduca, dia)} />
-                      </button>
-                    </li>
+                  {visibles.map(d => (
+                    <Fila key={d.id} id={ficha.idFila(d.id)} abierta={d.id === abierto} alternar={() => ficha.abrir(d.id)}
+                      lado={<Marca c={caducidad(d.caduca, dia)} />} hecho={ficha.hechoEn(d.id)} ficha={d.id === abierto && fichaDe(d)}>
+                      <b>{d.titulo}</b>
+                      <span className="suave peq">
+                        {listo.catalogo.tipos.get(d.tipo) ?? d.tipo} · {fecha(d.fecha)}{d.emisor && ` · ${d.emisor}`}
+                      </span>
+                    </Fila>
                   ))}
                 </ul>
               )}
@@ -246,7 +242,7 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apart
 
 /** La ficha de un documento: sus datos, la descarga y, para la administración, la papelera. */
 function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, cerrar, enviado }: {
-  ref: Ref<HTMLElement>; supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
+  ref?: Ref<HTMLElement>; supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
   /** Ya han llegado todos los documentos. */
   completo: boolean
   cerrar: () => void; enviado: () => void

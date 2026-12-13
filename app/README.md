@@ -73,7 +73,7 @@ Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos 
 - **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre. En el móvil se elige en una hoja, y «Registrar parte», en la barra, abre el formulario con esa instalación.
 - **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
 - **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
-- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar» la cierra y deja el foco en su fila.
+- **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar», o tocar otra vez la fila, la cierra y deja el foco en su fila. Es la forma de todas las listas: ver [Listas con ficha](#listas-con-ficha).
 - **El certificado** se descarga como en el Archivo.
 - **Las fotos** se ven en miniatura. Al tocar una se ve en grande, en un diálogo que se cierra con «Cerrar», Escape, «atrás» o tocando fuera. Sin cobertura, la foto que no baja se dice y se puede reintentar.
 
@@ -107,7 +107,7 @@ La vista respeta los permisos: una empresa solo ve los huecos de su instalación
 Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la administración, la guarda y las empresas. La consulta no.
 
 1. **La fecha**, arriba. Empieza siendo hoy, en la hora del aparato, y se puede cambiar a un día anterior, no a uno futuro. La base de datos tampoco admite una fecha futura.
-2. **¿Dónde?** Las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya.
+2. **¿Dónde?** Una lista desplegable con las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya. Es una lista y no un botón por instalación porque un edificio puede tener muchas.
 3. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
    - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
    - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.
@@ -134,11 +134,24 @@ Las fotos se comprimen en el móvil al elegirlas: se reducen a 1600 píxeles por
 
 Si el parte llega pero una foto no se acepta (por ejemplo, porque el parte se recibió hace más de 7 días), el parte se queda como está y la pantalla lo dice. En Inicio queda el aviso, hasta que la persona lo descarta.
 
+## Listas con ficha
+
+En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**, dentro de la lista (#122, #123): el Archivo, Partes y las listas de Configuración. Así, con muchas filas, no hay que volver arriba para ver la ficha ni bajar otra vez para seguir.
+
+- **La fila es un botón**, con `aria-expanded`. La abierta se ve marcada con algo más que el color: negrita y la flecha hacia arriba.
+- **Solo una abierta a la vez.** Al abrir otra, la anterior se cierra. Tocar la fila abierta la cierra.
+- **Al abrirla**, la pantalla la trae a la vista con `scrollIntoView({ block: 'nearest' })`: si ya se ve, no se mueve. En el móvil deja sitio a la barra de arriba y a la de abajo.
+- **Al cerrarla o guardar**, la lista sigue donde estaba, con el foco en la fila. El aviso de «Guardado» sale debajo de ella, no arriba del todo. Si se ha borrado, el aviso sale en su sitio.
+- **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
+- **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
+
+Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.
+
 ## Configuración
 
 Lo que la administración cambia del edificio sin entrar en Supabase. Solo la ve la administración, abajo en el menú. Tiene cinco pestañas: Instalaciones, Empresas y personas, Tipos de documento, Usuarios y Edificio. Las cuatro primeras son las del prototipo; la del edificio la pide el #20.
 
-Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo.
+Cada fila abre su ficha debajo, como en todas las listas: ver [Listas con ficha](#listas-con-ficha). Las revisiones previstas, que van dentro de la ficha de su instalación, también. Las pestañas no se mueven al abrir una ficha. Al pasar a otra pestaña, lo que no se haya guardado se pierde, como en el prototipo: solo se pregunta al abrir otra ficha.
 
 ### Instalaciones
 
@@ -200,7 +213,8 @@ En el refugio a menudo no hay red. Ningún parte se pierde por eso:
 2. **Si no hay red**, la pantalla lo dice y el parte queda pendiente. En Inicio se ve cuántos quedan, con un botón «Enviar ahora».
 3. **Se reintenta solo** al abrir la aplicación, al volver la conexión y al volver a la pestaña. No se depende de que el navegador envíe en segundo plano, porque Safari, en iPhone, no lo hace.
 4. **Nunca se duplica.** El identificador del parte lo crea el móvil, y la base de datos ignora uno que ya tiene. Da igual si la respuesta se perdió por el camino.
-5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo descarta.
+5. **Si la base de datos lo rechaza** (por ejemplo, porque la revisión ya no está a cargo de esa persona), no se reintenta: se conserva con el motivo. La persona lo ve en Inicio y decide si lo corrige o lo descarta.
+   **«Corregir»** lo abre en el formulario con todo lo que llevaba: instalación, revisión, textos, certificado y fotos. Se envía con el mismo identificador, así que no se duplica. El rechazado se quita del móvil solo cuando el corregido llega o queda guardado en su lugar. Si el parte ya llegó y solo faltan fotos, no se corrige: los partes no se cambian. Si su certificado ya estaba en el Archivo, se queda con la fecha y la instalación con que llegó (#90).
    Un parte que guardó en el móvil una versión anterior de la app no lleva técnico, horas ni materiales. Se envía igual, y si es de una empresa, la base de datos lo rechaza por falta de técnico: se conserva con ese motivo.
 6. **El formulario se abre sin red**, con las instalaciones y revisiones de la última vez que hubo conexión. No da ningún permiso: al enviar, la base de datos lo comprueba todo otra vez.
 7. **Se pide almacenamiento persistente**, para que el navegador no borre los partes guardados si falta espacio o la app no se usa en días.
@@ -288,13 +302,14 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | `src/menu.ts` | Qué opciones del menú ve cada perfil, y en qué orden |
 | `src/Partes.tsx` y `src/partes.ts` | La pantalla Partes: la lista por páginas, la ficha y las fotos |
 | `src/UltimosPartes.tsx` | Una lista de partes, la de Inicio y la de Partes |
+| `src/Fila.tsx` y `src/fichas.ts` | Las listas que abren la ficha debajo de cada fila: `Fila`, `useFicha` y dónde va el aviso |
 | `src/PantallaConfiguracion.tsx` | La pantalla Configuración y sus pestañas. No tiene que ver con `configuracion.ts` |
 | `src/acceso.ts` | Lee quién es la persona conectada y cuál es su edificio |
 | `src/Mensaje.tsx` | Pantalla con un solo mensaje |
 | `src/estilos.css` | Colores, letras y formas. Las letras son las del prototipo; los colores y las esquinas de 8 px, los del #127 |
 | `src/cola.ts` | Los partes guardados en el móvil hasta que llegan |
 | `src/recuerdo.ts` | Lo último que se leyó bien, para trabajar sin red |
-| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados |
+| `src/Pendientes.tsx` | El aviso de partes sin enviar y de los rechazados, con «Corregir» y «Descartar» |
 | `public/` | Iconos de la app |
 | `tests/` | Tests |
 | `e2e/` y `playwright.config.ts` | Tests de extremo a extremo |

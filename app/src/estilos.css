@@ -292,6 +292,11 @@ legend { padding: 0; margin-bottom: 4px; }
 .movil { max-width: 520px; width: 100%; margin-inline: auto; display: grid; gap: 18px; }
 .opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opciones .btn { min-height: 56px; text-align: left; }
+/* Lo que tiene muchas opciones, como «¿Dónde?»: igual de alto que los botones de al lado. */
+.desplegable { min-height: 56px; padding-inline: 14px; font-weight: 600; cursor: pointer; }
+/* Mientras no hay nada elegido, «Elige…» va en gris: así no parece una respuesta. */
+.desplegable.sin-elegir { color: var(--suave); }
+.desplegable option { color: var(--fg); }
 .btn.izq { text-align: left; }
 .btn[aria-pressed="true"] { border-color: var(--pino); box-shadow: inset 0 0 0 1px var(--pino); font-weight: 700; }
 textarea { min-height: 96px; resize: vertical; }
@@ -325,7 +330,7 @@ textarea { min-height: 96px; resize: vertical; }
 .item { display: flex; gap: 12px; align-items: center; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; padding: 12px 14px; color: inherit; font: inherit; cursor: pointer; }
 .item.est { cursor: default; }
 button.item:hover { background: var(--sup2); }
-.item > div { min-width: 0; display: grid; }
+.item > div { flex: 1 1 auto; min-width: 0; display: grid; }
 .item b { font-weight: 600; overflow-wrap: anywhere; }
 .chip { font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; background: var(--sup2); color: var(--suave); }
 .chip.crit { background: var(--crit-sua); color: var(--crit); }
@@ -340,8 +345,28 @@ button.item:hover { background: var(--sup2); }
 .btn.peligro { color: var(--crit); border-color: var(--crit); }
 .vacio { padding: 24px 14px; color: var(--suave); text-align: center; }
 
-/* Partes (#80): la ficha se abre debajo de su fila, dentro de la lista, sin caja propia. */
+/*
+ * Las filas que abren su ficha debajo, dentro de la lista y sin caja propia (#123, Fila.tsx).
+ * La abierta se marca con algo más que el color: negrita y la flecha hacia arriba.
+ * Al traerla a la vista, deja aire arriba y abajo; en el móvil, el de la barra de arriba y el de la de abajo.
+ */
 button.item[aria-expanded="true"] { background: var(--pino-sua); }
+button.item[aria-expanded="true"] b { font-weight: 700; }
+.flecha { display: grid; flex: none; color: var(--suave); }
+.flecha svg { transition: rotate .2s cubic-bezier(.2, .8, .2, 1); }
+button.item[aria-expanded="true"] .flecha { color: var(--fg); }
+button.item[aria-expanded="true"] .flecha svg { rotate: 180deg; }
+.lista > li { scroll-margin: 12px 0; }
+.lista > li > .hecho { border-top: 1px solid var(--linea); }
+@media (max-width: 760px) {
+  .lista > li { scroll-margin: calc(68px + env(safe-area-inset-top, 0px)) 0 calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flecha svg { transition: none; }
+}
+@media (forced-colors: active) {
+  button.item[aria-expanded="true"] { outline: 2px solid CanvasText; outline-offset: -2px; }
+}
 /* El filtro de instalación: en el ordenador no hace falta que ocupe todo el ancho. */
 .campo.filtro { max-width: 420px; }
 .lista > li > .ficha { border: 0; border-top: 1px solid var(--linea); border-radius: 0; }

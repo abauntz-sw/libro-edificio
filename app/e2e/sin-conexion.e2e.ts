@@ -1,6 +1,6 @@
 // Tarea 1.7: ningún parte se pierde por falta de cobertura, y ninguno llega dos veces.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, irA, medidasJpeg, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, donde, irA, medidasJpeg, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -72,7 +72,10 @@ test('un parte rechazado se conserva con su motivo, también al volver a abrir',
   await rellenarParte(page, 'Parte que la base de datos no acepta.')
   await page.getByRole('button', { name: 'Enviar parte' }).click()
   await expect(page.getByRole('alert')).toContainText('No tienes permiso')
+  // En el formulario, el aviso de arriba no lo repite: el parte rechazado es el que está abierto, y se corrige ahí.
+  await expect(page.getByText(/no aceptado/)).toBeHidden()
 
+  page.once('dialog', dialogo => dialogo.accept())
   await irA(page, 'Inicio')
   await expect(page.getByText(/no aceptado/)).toBeVisible()
   await page.reload()
@@ -319,5 +322,5 @@ test('sin cobertura, el formulario se abre con lo de la última vez', async ({ p
   await supabase.red(false)
   await irA(page, 'Registrar parte')
   await expect(page.getByText(/Sin conexión\. Las instalaciones y revisiones son las de la última vez/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Protección contra incendios' })).toBeVisible()
+  await expect(donde(page)).toContainText('Protección contra incendios')
 })

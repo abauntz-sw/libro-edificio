@@ -116,7 +116,15 @@ test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su fi
   await documento.click()
   await expect(ficha).toBeInViewport({ ratio: 1 })
 
-  // Si baja a la lista y pulsa el mismo documento, vuelve a verla.
+  // La ficha va debajo de su fila, en la lista (#122), y la fila se ve abierta.
+  const suFila = lista(page).getByRole('listitem').filter({ has: page.getByRole('button', { name: /Revisión de la caldera/ }) })
+  await expect(suFila.getByRole('article', { name: 'Ficha de Revisión de la caldera' })).toHaveCount(1)
+  await expect(documento).toHaveAttribute('aria-expanded', 'true')
+
+  // Pulsar el documento abierto cierra su ficha. Si baja a la lista y lo pulsa otra vez, vuelve a verla.
+  await documento.click()
+  await expect(ficha).toHaveCount(0)
+  await expect(documento).toHaveAttribute('aria-expanded', 'false')
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await documento.click()
   await expect(ficha).toBeInViewport({ ratio: 1 })

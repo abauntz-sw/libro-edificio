@@ -37,7 +37,7 @@ function Miniatura({ foto }: { foto: Blob }) {
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
  */
-export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger, volver }: {
+export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '', proteger }: {
   supabase: SupabaseClient
   authId: string
   acceso: Acceso
@@ -46,7 +46,6 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   instalacionInicial?: string
   /** Avisa de si salir con «atrás» perdería algo, y con qué pregunta. `null`: se puede salir sin preguntar. */
   proteger?: (pregunta: string | null) => void
-  volver: () => void
 }) {
   const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
   const [deMemoria, setDeMemoria] = useState(false)
@@ -163,7 +162,6 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
 
   return (
     <div className="movil">
-      <div><button className="btn" onClick={volver} disabled={enviando}>← Inicio</button></div>
       <h1>Registrar parte</h1>
 
       {errorDatos && (

@@ -2,7 +2,7 @@
 // y cuántos documentos faltan. Qué filas recibe cada perfil lo decide la base de datos
 // (lo comprueba comprobar.mjs); aquí se prueba lo que enseña la pantalla a cada uno.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirMenu, irA, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -56,7 +56,7 @@ test('la administración ve lo vencido, lo que vence en 30 días, lo próximo, l
   await expect(page.getByRole('heading', { name: 'Contrato de calefacción', level: 2 })).toBeInViewport()
 
   // Lo que falta lleva al informe de huecos.
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await page.getByRole('button', { name: 'Ver qué falta' }).click()
   await expect(page.getByRole('heading', { name: 'Documentos que faltan' })).toBeVisible()
 })
@@ -79,7 +79,7 @@ test('la guarda tiene «Registrar parte» arriba, ve sus partes marcados y un pa
   await page.getByRole('button', { name: 'Enviar parte' }).click()
   await expect(page.getByText(/queda hecha hoy/)).toBeVisible()
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(filas(page, 'Últimos partes').first()).toContainText('Extintores revisados desde Inicio.')
   await expect(filas(page, 'Últimos partes').first()).toContainText('Tuyo')
 })
@@ -91,7 +91,6 @@ test('una empresa ve sus instalaciones y los partes de su empresa marcados', asy
 
   await expect(filas(page, 'Últimos partes').filter({ hasText: 'Tuyo' })).toHaveCount(1)
   await expect(filas(page, 'Últimos partes').filter({ hasText: 'Tuyo' })).toContainText('Técnico de Ejemplo (tu empresa)')
-  await expect(page.getByRole('button', { name: 'Papelera' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
@@ -105,15 +104,17 @@ test('la consulta lo ve todo, pero una revisión no la lleva a registrar nada', 
   await expect(filas(page, 'Próximas revisiones')).toHaveCount(2)
   await expect(lista(page, 'Próximas revisiones').getByRole('button')).toHaveCount(0)
   await expect(page.getByText('Toca un documento para ver su ficha.')).toBeVisible()
+  // Tampoco en el menú.
+  await expect((await abrirMenu(page)).getByRole('button', { name: 'Registrar parte' })).toHaveCount(0)
 })
 
 test('sin conexión se ve lo de la última vez, con el aviso', async ({ page, context }) => {
   await entrarComo(page, context, 'guarda')
   await expect(filas(page, 'Avisos')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Archivo' }).click()
+  await irA(page, 'Archivo')
 
   await supabase.red(false)
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText('Sin conexión. Ves los avisos de la última vez que hubo red.')).toBeVisible()
   await expect(filas(page, 'Avisos').first()).toContainText('Contrato de calefacción')
   await expect(filas(page, 'Últimos partes')).toHaveCount(5)
@@ -122,14 +123,14 @@ test('sin conexión se ve lo de la última vez, con el aviso', async ({ page, co
 test('con red, si la lectura falla, se ve lo de la última vez sin decir «Sin conexión»', async ({ page, context }) => {
   await entrarComo(page, context, 'guarda')
   await expect(filas(page, 'Avisos')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Archivo' }).click()
+  await irA(page, 'Archivo')
 
   // Como si la web llegara antes que la migración: la vista `avisos` aún no tiene las columnas que pide Inicio.
   await page.route('**/rest/v1/avisos*', ruta => ruta.request().method() === 'OPTIONS' ? ruta.fallback() : ruta.fulfill({
     status: 400, headers: { 'access-control-allow-origin': '*' },
     json: { code: '42703', message: 'column avisos.instalacion_id does not exist', details: null, hint: null },
   }))
-  await page.getByRole('button', { name: '← Inicio' }).click()
+  await irA(page, 'Inicio')
   await expect(page.getByText('No se ha podido leer lo de ahora. Ves los avisos de la última vez.')).toBeVisible()
   await expect(page.getByText(/Sin conexión/)).toHaveCount(0)
   await expect(filas(page, 'Avisos').first()).toContainText('Contrato de calefacción')

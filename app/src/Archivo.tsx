@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Acceso } from './acceso.ts'
 import {
@@ -28,12 +28,13 @@ function Marca({ c }: { c: Caducidad }) {
  * El Archivo: los documentos del Libro que ve esta persona, con buscador, organizados por instalación,
  * tipo o año. Al abrir uno se ve su ficha y se puede descargar. La administración, además, lo manda a la papelera.
  */
-export function Archivo({ supabase, acceso, inicial = '', volver }: {
+export function Archivo({ supabase, acceso, inicial = '', apartados }: {
   supabase: SupabaseClient
   acceso: Acceso
   /** Un documento que se abre al llegar, por ejemplo desde un aviso de Inicio. */
   inicial?: string
-  volver: () => void
+  /** Para la administración, los apartados Documentos y Papelera (ver Apartados). */
+  apartados?: ReactNode
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
@@ -97,9 +98,9 @@ export function Archivo({ supabase, acceso, inicial = '', volver }: {
 
   return (
     <>
-      <div><button className="btn" onClick={volver}>← Inicio</button></div>
       <div className="pila">
         <h1>{esEmpresa ? 'Tus documentos' : 'Archivo'}</h1>
+        {apartados}
         <input
           className="buscar" type="search" value={texto} onChange={e => desdeArriba(setTexto)(e.target.value)}
           placeholder="Busca por título, empresa, tipo o instalación" aria-label="Buscar documentos"
@@ -268,5 +269,19 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
         )}
       </div>
     </article>
+  )
+}
+
+/**
+ * Para la administración, el Archivo tiene dos apartados: sus documentos y la Papelera (#124).
+ * Antes la Papelera era un botón más de Inicio. Son botones que se quedan pulsados, como las pestañas de Configuración.
+ */
+export function Apartados({ en, cambiar }: { en: 'archivo' | 'papelera'; cambiar: (a: 'archivo' | 'papelera') => void }) {
+  return (
+    <div className="fila" role="group" aria-label="Qué ver">
+      {([['archivo', 'Documentos'], ['papelera', 'Papelera']] as const).map(([a, nombre]) => (
+        <button key={a} className="btn" aria-pressed={en === a} onClick={() => { if (en !== a) cambiar(a) }}>{nombre}</button>
+      ))}
+    </div>
   )
 }

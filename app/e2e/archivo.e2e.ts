@@ -1,7 +1,7 @@
 // Tarea 1.9 (issue #78): el Archivo y la Papelera.
 import { readFile } from 'node:fs/promises'
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { abrir, SUPABASE, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, irA, menu, SUPABASE, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -69,20 +69,20 @@ test('la administración busca, organiza, descarga y manda a la papelera, y lo r
   expect(borrado.eliminado_por).toBe('u-admin')
   expect(Date.parse(borrado.eliminado_en ?? '')).not.toBeNaN()
 
-  // En la papelera, y se recupera.
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Papelera' }).click()
+  // En la papelera, que es un apartado del Archivo, y se recupera.
+  await page.getByRole('button', { name: 'Papelera', exact: true }).click()
   await page.getByRole('heading', { name: 'Papelera' }).waitFor()
+  await expect(page.getByRole('button', { name: 'Papelera', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(menu(page).getByRole('button', { name: 'Archivo' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('list', { name: 'Documentos en la papelera' })).toContainText(/En la papelera desde el/)
   await page.getByRole('button', { name: 'Recuperar «Revisión de la caldera»' }).click()
   await expect(page.getByRole('status')).toHaveText('«Revisión de la caldera» vuelve a estar en el Archivo.')
   expect(borrado).toMatchObject({ eliminado_en: null, eliminado_por: null })
 
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Papelera' }).click()
+  await page.getByRole('button', { name: 'Documentos', exact: true }).click()
+  await page.getByRole('button', { name: 'Papelera', exact: true }).click()
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Archivo' }).click()
+  await page.getByRole('button', { name: 'Documentos', exact: true }).click()
   await expect(cuenta(page)).toHaveText('4 documentos')
 })
 
@@ -90,8 +90,9 @@ test('la guarda ve el Archivo y descarga, pero no manda nada a la papelera ni la
   supabase = new SupabaseFalso('guarda')
   await supabase.instalar(context)
   await abrir(page)
-  await expect(page.getByRole('button', { name: 'Papelera' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Archivo' }).click()
+  await page.getByRole('heading', { name: 'Archivo' }).waitFor()
+  await expect(page.getByRole('button', { name: 'Papelera', exact: true })).toHaveCount(0)
   await lista(page).getByRole('button', { name: /Licencia de actividad/ }).click()
   const ficha = page.getByRole('article', { name: 'Ficha de Licencia de actividad' })
   await expect(ficha).toContainText('Todo el edificio')
@@ -107,7 +108,7 @@ test('en el móvil, con muchas instalaciones, al pulsar un documento se ve su fi
   await supabase.instalar(context)
   await page.setViewportSize({ width: 390, height: 844 })
   await abrir(page)
-  await page.getByRole('button', { name: 'Archivo' }).click()
+  await irA(page, 'Archivo')
 
   const documento = lista(page).getByRole('button', { name: /Revisión de la caldera/ })
   const ficha = page.getByRole('article', { name: 'Ficha de Revisión de la caldera' })
@@ -192,8 +193,7 @@ test('sin red, al eliminar o recuperar pide probar otra vez, sin hablar de un bo
   await expect(page.getByRole('alert')).toHaveText(sinRed)
 
   await supabase.red(true)
-  await page.getByRole('button', { name: '← Inicio' }).click()
-  await page.getByRole('button', { name: 'Papelera' }).click()
+  await page.getByRole('button', { name: 'Papelera', exact: true }).click()
   const recuperar = page.getByRole('button', { name: 'Recuperar «Licencia de actividad»' })
   await recuperar.waitFor()
   await supabase.red(false)

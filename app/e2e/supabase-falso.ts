@@ -586,10 +586,26 @@ export async function abrir(pagina: Page) {
   await pagina.getByRole('heading', { name: 'Inicio' }).waitFor()
 }
 
+/** El menú (#124). En el móvil está escondido: ver abrirMenu. */
+export const menu = (pagina: Page) => pagina.getByRole('navigation', { name: 'Menú' })
+
+/** Deja el menú a la vista: en el móvil, lo abre con ☰. En el ordenador ya se ve. */
+export async function abrirMenu(pagina: Page) {
+  const boton = pagina.getByRole('button', { name: 'Abrir el menú' })
+  if (await boton.isVisible()) await boton.click()
+  await menu(pagina).waitFor()
+  return menu(pagina)
+}
+
+/** Elige una opción del menú, como «Inicio» o «Registrar parte». */
+export async function irA(pagina: Page, opcion: string) {
+  await (await abrirMenu(pagina)).getByRole('button', { name: opcion, exact: true }).click()
+}
+
 /** Abre la web, entra en Configuración, como la administración, y elige una pestaña. */
 export async function abrirConfiguracion(pagina: Page, pestana: string) {
   await abrir(pagina)
-  await pagina.getByRole('button', { name: 'Configuración' }).click()
+  await irA(pagina, 'Configuración')
   await pestanaDe(pagina, pestana).click()
   await expect(pestanaDe(pagina, pestana)).toHaveAttribute('aria-pressed', 'true')
 }

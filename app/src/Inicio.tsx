@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type Acceso, leerAcceso, NOMBRE_PERFIL } from './acceso.ts'
-import { Archivo } from './Archivo.tsx'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type Acceso, leerAcceso } from './acceso.ts'
+import { Apartados, Archivo } from './Archivo.tsx'
 import { almacenIndexedDB, Cola, pedirAlmacenPersistente, type Recuento } from './cola.ts'
 import { Huecos } from './Huecos.tsx'
+import { Menu } from './Menu.tsx'
+import { PANTALLAS, type Pantalla, tituloDe } from './menu.ts'
 import { PantallaConfiguracion } from './PantallaConfiguracion.tsx'
 import { Parte } from './Parte.tsx'
 import { enviarParte, instalacionDelEnlace } from './parte.ts'
@@ -13,13 +15,33 @@ import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import { Resumen } from './Resumen.tsx'
 import { Subir } from './Subir.tsx'
 
-type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'configuracion'
-const PANTALLAS: readonly string[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'configuracion']
+/**
+ * Lo que guarda cada entrada del historial: la pantalla, y cuántas entradas tiene detrás hasta Inicio.
+ * Con `n`, «Inicio» del menú vuelve a la entrada de Inicio en vez de apuntar otra (ver volverAInicio).
+ */
+interface Entrada { pantalla: Pantalla; n: number }
 
-/** La pantalla que guarda una entrada del historial. Si no guarda ninguna, Inicio. */
-function pantallaDe(estado: unknown): Pantalla {
-  const p = (estado as { pantalla?: unknown } | null)?.pantalla
-  return typeof p === 'string' && PANTALLAS.includes(p) ? p as Pantalla : 'inicio'
+/** La entrada del historial. Si no guarda ninguna pantalla, Inicio. */
+function entradaDe(estado: unknown): Entrada {
+  const e = estado as { pantalla?: unknown; n?: unknown } | null
+  const pantalla = PANTALLAS.find(p => p === e?.pantalla) ?? 'inicio'
+  const n = typeof e?.n === 'number' && e.n > 0 ? e.n : 0
+  return { pantalla, n }
+}
+
+/** El ancho en el que el menú deja de estar a la izquierda y se abre con ☰. Es el mismo que en estilos.css. */
+const MOVIL = '(max-width: 760px)'
+const escucharAncho = (avisar: () => void) => {
+  const m = window.matchMedia(MOVIL)
+  m.addEventListener('change', avisar)
+  return () => m.removeEventListener('change', avisar)
+}
+const esMovil = () => window.matchMedia(MOVIL).matches
+
+/** En el ordenador, si el menú está plegado. Se recuerda en este navegador. */
+const PLEGADO = 'menu-plegado'
+function leerPlegado() {
+  try { return localStorage.getItem(PLEGADO) === 'si' } catch { return false }
 }
 
 type Carga =
@@ -30,8 +52,8 @@ type Carga =
   | { paso: 'error'; mensaje: string }
 
 /**
- * Lo que se ve tras iniciar sesión: en Inicio, lo que necesita atención (ver Resumen.tsx) y los botones
- * para ir a cada pantalla: el Archivo, el informe de huecos, la subida de documentos y los partes.
+ * Lo que se ve tras iniciar sesión: el menú (ver Menu.tsx) y la pantalla elegida.
+ * En Inicio, lo que necesita atención (ver Resumen.tsx).
  */
 export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId: string }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
@@ -46,6 +68,14 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   const confirmarSalida = useRef<string | null>(null)
   const pantallaActual = useRef(pantalla)
   pantallaActual.current = pantalla
+  const enEntrada = useRef(0)
+  // El menú: en el móvil, si está abierto; en el ordenador, si está plegado.
+  const movil = useSyncExternalStore(escucharAncho, esMovil)
+  const [menuAbierto, setMenuAbierto] = useState(false)
+  const [plegado, setPlegado] = useState(leerPlegado)
+  const botonMenu = useRef<HTMLButtonElement>(null)
+  const botonCerrarMenu = useRef<HTMLButtonElement>(null)
+  const menuEncima = movil && menuAbierto
   // La cola de partes de este móvil. Ver cola.ts.
   const cola = useMemo(() => new Cola(almacenIndexedDB(),
     (fila, certificado, fotos, llega, parteLlegado) => enviarParte(supabase, fila, certificado, fotos, llega, parteLlegado)), [supabase])
@@ -73,29 +103,54 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
   useEffect(() => {
     // Debajo de todo, Inicio. El QR se quita de la dirección: al recargar ya no se elige otra vez.
-    window.history.replaceState({ pantalla: 'inicio' }, '', window.location.pathname)
-    if (pantallaActual.current !== 'inicio') window.history.pushState({ pantalla: pantallaActual.current }, '')
+    window.history.replaceState({ pantalla: 'inicio', n: 0 }, '', window.location.pathname)
+    enEntrada.current = 0
+    if (pantallaActual.current !== 'inicio') {
+      window.history.pushState({ pantalla: pantallaActual.current, n: 1 }, '')
+      enEntrada.current = 1
+    }
   }, [])
 
   useEffect(() => {
     function alVolver(e: PopStateEvent) {
+      const entrada = entradaDe(e.state)
       const pregunta = confirmarSalida.current
       if (pregunta && !confirm(pregunta)) {
         // Se queda: se vuelve a apuntar la pantalla de la que no ha salido.
-        window.history.pushState({ pantalla: pantallaActual.current }, '')
+        window.history.pushState({ pantalla: pantallaActual.current, n: entrada.n + 1 }, '')
+        enEntrada.current = entrada.n + 1
         return
       }
       confirmarSalida.current = null
+      enEntrada.current = entrada.n
       setDelQR('')
       setDocumentoInicial('')
-      setPantalla(pantallaDe(e.state))
+      setMenuAbierto(false)
+      setPantalla(entrada.pantalla)
     }
     window.addEventListener('popstate', alVolver)
     return () => window.removeEventListener('popstate', alVolver)
   }, [])
 
+  // El menú abierto en el móvil: el foco va a su ✕, y Escape lo cierra. Al cerrarse, el foco vuelve a ☰.
+  // Lo de detrás queda inerte (ver el `inert` de abajo): ni se toca ni se llega con el tabulador.
+  useEffect(() => {
+    if (!menuEncima) return
+    botonCerrarMenu.current?.focus()
+    // Si Escape ya ha cerrado algo dentro del menú (el de la cuenta), el menú sigue abierto.
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setMenuAbierto(false) }
+    document.addEventListener('keydown', tecla)
+    const boton = botonMenu.current
+    return () => {
+      document.removeEventListener('keydown', tecla)
+      boton?.focus()
+    }
+  }, [menuEncima])
+
   function ir(p: Pantalla) {
-    window.history.pushState({ pantalla: p }, '')
+    const n = enEntrada.current + 1
+    window.history.pushState({ pantalla: p, n }, '')
+    enEntrada.current = n
     setPantalla(p)
   }
 
@@ -110,10 +165,49 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     ir('archivo')
   }
 
-  /** El botón «← Inicio»: es lo mismo que «atrás», pero sin preguntar, como hasta ahora. */
-  function volver() {
+  /**
+   * «Inicio» del menú: vuelve a la entrada de Inicio, como hacía el botón «← Inicio».
+   * Así Inicio está siempre debajo de todo, y «atrás» desde Inicio sale de la aplicación, como antes (#93).
+   */
+  function volverAInicio() {
+    const n = enEntrada.current
+    if (n > 0) {
+      // Al llegar, alVolver pone Inicio.
+      window.history.go(-n)
+      return
+    }
+    // Una entrada sin `n`, de antes de este cambio: se cambia por Inicio.
+    window.history.replaceState({ pantalla: 'inicio', n: 0 }, '')
+    setDelQR('')
+    setDocumentoInicial('')
+    setPantalla('inicio')
+  }
+
+  /** Una opción del menú. Si la pantalla tiene algo a medias, pregunta antes, como «atrás». */
+  function elegir(p: Pantalla) {
+    setMenuAbierto(false)
+    if (p === vista) return
+    const pregunta = confirmarSalida.current
+    if (pregunta && !confirm(pregunta)) return
     confirmarSalida.current = null
-    window.history.back()
+    setDocumentoInicial('')
+    if (p === 'inicio') volverAInicio()
+    else if (p === 'parte') registrarEn('')
+    else ir(p)
+  }
+
+  /** Los apartados del Archivo, Documentos y Papelera: se cambia de uno a otro sin apuntar otra entrada. */
+  function cambiarApartado(p: 'archivo' | 'papelera') {
+    window.history.replaceState({ pantalla: p, n: enEntrada.current }, '')
+    setDocumentoInicial('')
+    setPantalla(p)
+  }
+
+  function plegar() {
+    setPlegado(antes => {
+      try { localStorage.setItem(PLEGADO, antes ? 'no' : 'si') } catch { /* Sin almacén: se pliega igual, pero no se recuerda. */ }
+      return !antes
+    })
   }
 
   const proteger = useCallback((pregunta: string | null) => { confirmarSalida.current = pregunta }, [])
@@ -143,23 +237,16 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
 
   const acceso = carga.paso === 'listo' ? carga.acceso : null
 
-  /** El edificio ha cambiado de nombre en Configuración: la cabecera lo enseña ya, sin volver a cargar. */
+  /** El edificio ha cambiado de nombre en Configuración: el menú lo enseña ya, sin volver a cargar. */
   function renombrar(edificio: string) {
     setCarga(c => c.paso === 'listo' ? { ...c, acceso: { ...c.acceso, edificio } } : c)
   }
 
   // La consulta no registra partes: si escanea un QR, ve el inicio.
   const enInicio = pantalla === 'inicio' || (pantalla === 'parte' && acceso?.perfil === 'consulta')
+  const vista: Pantalla = enInicio ? 'inicio' : pantalla
 
-  /**
-   * «Salir» de la cabecera: vuelve a la pantalla anterior, como «atrás». Antes cerraba la sesión y se
-   * pulsaba sin querer. Si la pantalla tiene algo a medias, «atrás» pregunta antes de salir.
-   */
-  function salir() {
-    window.history.back()
-  }
-
-  /** Cerrar la sesión en este aparato. Está al final de Inicio, para no pulsarlo sin querer. */
+  /** Cerrar la sesión en este aparato. Está en el menú de la persona, para no pulsarlo sin querer. */
   function cerrarSesion() {
     // Los partes sin enviar no se borran: se enviarán cuando esta persona vuelva a entrar aquí.
     const quedan = recuento.pendientes + recuento.rechazados.length
@@ -171,108 +258,113 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     supabase.auth.signOut({ scope: 'local' })
   }
 
-  const botonCerrarSesion = (
-    <div className="pie-sesion">
-      <button className="enlace" onClick={cerrarSesion}>Cerrar sesión</button>
-    </div>
-  )
+  // Sin acceso todavía no hay menú: la cabecera de siempre y, si no se puede entrar, cómo cerrar la sesión.
+  if (carga.paso !== 'listo') {
+    const botonCerrarSesion = (
+      <div className="pie-sesion">
+        <button className="enlace" onClick={cerrarSesion}>Cerrar sesión</button>
+      </div>
+    )
+    return (
+      <>
+        <header>
+          <div className="cab ancho gutter">
+            <div className="marca"><b>Libro del Edificio</b></div>
+          </div>
+        </header>
+        <main className="ancho gutter pila">
+          {carga.paso === 'cargando' && <p className="suave">Cargando el edificio…</p>}
+
+          {carga.paso === 'sin-acceso' && (
+            <>
+              <h1>No tienes acceso</h1>
+              <p>Tu cuenta no está dada de alta en ningún edificio, o está desactivada. Habla con la persona que administra el Libro.</p>
+              {botonCerrarSesion}
+            </>
+          )}
+
+          {carga.paso === 'error' && (
+            <>
+              <h1>No se pudo cargar</h1>
+              <p className="error" role="alert">{carga.mensaje}</p>
+              <div><button className="btn prim" onClick={reintentar}>Reintentar</button></div>
+              {botonCerrarSesion}
+            </>
+          )}
+        </main>
+      </>
+    )
+  }
+
+  const { perfil } = carga.acceso
+  // La guarda y las empresas, sobre todo, registran partes: en Inicio tienen el botón arriba y grande.
+  const botonGrande = enInicio && (perfil === 'guarda' || perfil === 'empresa')
+  const apartados = (en: 'archivo' | 'papelera') => perfil === 'admin' && <Apartados en={en} cambiar={cambiarApartado} />
 
   return (
-    <>
-      <header>
-        <div className="cab ancho gutter">
-          <div className="marca">
-            <b>Libro del Edificio</b>
-            {acceso && <span>{acceso.edificio}</span>}
-          </div>
-          <div className="fila peq suave">
-            {acceso && <span>{acceso.persona} · {NOMBRE_PERFIL[acceso.perfil]}</span>}
-            {carga.paso === 'listo' && !enInicio && <button className="btn" onClick={salir}>Salir</button>}
-          </div>
-        </div>
-      </header>
+    <div className="app">
+      <Menu acceso={carga.acceso} pantalla={vista} ir={elegir} abierto={menuEncima} cerrar={() => setMenuAbierto(false)}
+        plegado={plegado && !movil} plegar={plegar} cerrarSesion={cerrarSesion} botonCerrar={botonCerrarMenu} />
+      {menuEncima && <div className="velo" onClick={() => setMenuAbierto(false)} />}
 
-      <main className="ancho gutter pila">
-        {carga.paso === 'cargando' && <p className="suave">Cargando el edificio…</p>}
+      <div className="contenido" inert={menuEncima}>
+        {/* En el móvil, arriba: ☰ para el menú, dónde se está y, para quien registra partes, «+». */}
+        <header className="barra solo-movil">
+          <button ref={botonMenu} className="icono" onClick={() => setMenuAbierto(true)} aria-label="Abrir el menú"
+            aria-expanded={menuEncima} aria-controls="menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <span className="barra-titulo">{tituloDe(vista, perfil)}</span>
+          {perfil !== 'consulta' && vista !== 'parte' && !botonGrande && (
+            <button className="icono destacado" onClick={() => elegir('parte')} aria-label="Registrar parte">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          )}
+        </header>
 
-        {carga.paso === 'listo' && carga.deMemoria && (
-          <p className="sin-red" role="status">Sin conexión. Ves los datos de la última vez que hubo red.</p>
-        )}
-        {carga.paso === 'listo' && <Pendientes cola={cola} authId={authId} recuento={recuento} />}
+        <main className="ancho gutter pila">
+          {carga.deMemoria && (
+            <p className="sin-red" role="status">Sin conexión. Ves los datos de la última vez que hubo red.</p>
+          )}
+          <Pendientes cola={cola} authId={authId} recuento={recuento} />
 
-        {carga.paso === 'listo' && enInicio && (
-          <>
-            <h1>Inicio</h1>
-            {/* La guarda y las empresas, sobre todo, registran partes: para ellas va arriba y grande. */}
-            {(carga.acceso.perfil === 'guarda' || carga.acceso.perfil === 'empresa') && (
-              <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>
-            )}
-            <div className="fila">
-              {carga.acceso.perfil === 'admin' && (
-                <button className="btn prim" onClick={() => registrarEn('')}>Registrar parte</button>
-              )}
-              <button className="btn" onClick={() => ir('archivo')}>
-                {carga.acceso.perfil === 'empresa' ? 'Tus documentos' : 'Archivo'}
-              </button>
-              <button className="btn" onClick={() => ir('huecos')}>Ver qué documentos faltan</button>
-              {/* Solo la administración y las empresas pueden archivar. La base de datos lo comprueba igualmente. */}
-              {puedeSubir(carga.acceso) && <button className="btn" onClick={() => ir('subir')}>Subir documentos</button>}
-              {/* La papelera solo la ve la administración. */}
-              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('papelera')}>Papelera</button>}
-              {carga.acceso.perfil === 'admin' && <button className="btn" onClick={() => ir('configuracion')}>Configuración</button>}
-            </div>
-            <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
-              actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
-              verHuecos={() => ir('huecos')} />
-            {botonCerrarSesion}
-          </>
-        )}
+          {enInicio && (
+            <>
+              <h1>Inicio</h1>
+              {botonGrande && <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>}
+              <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
+                actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
+                verHuecos={() => ir('huecos')} />
+            </>
+          )}
 
-        {carga.paso === 'listo' && pantalla === 'archivo' && (
-          <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} volver={volver} />
-        )}
+          {pantalla === 'archivo' && (
+            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} apartados={apartados('archivo')} />
+          )}
 
-        {carga.paso === 'listo' && pantalla === 'papelera' && (
-          <Papelera supabase={supabase} volver={volver} />
-        )}
+          {/* La papelera solo la ve la administración. La base de datos lo comprueba igualmente. */}
+          {pantalla === 'papelera' && perfil === 'admin' && <Papelera supabase={supabase} apartados={apartados('papelera')} />}
 
-        {carga.paso === 'listo' && pantalla === 'configuracion' && carga.acceso.perfil === 'admin' && (
-          <PantallaConfiguracion supabase={supabase} volver={volver} alRenombrar={renombrar} />
-        )}
+          {pantalla === 'configuracion' && perfil === 'admin' && (
+            <PantallaConfiguracion supabase={supabase} alRenombrar={renombrar} />
+          )}
 
-        {carga.paso === 'listo' && pantalla === 'huecos' && (
-          <Huecos supabase={supabase} volver={volver} />
-        )}
+          {pantalla === 'huecos' && <Huecos supabase={supabase} />}
 
-        {carga.paso === 'listo' && pantalla === 'parte' && carga.acceso.perfil !== 'consulta' && (
-          <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
-            proteger={proteger} volver={volver} />
-        )}
+          {pantalla === 'parte' && perfil !== 'consulta' && (
+            <Parte supabase={supabase} authId={authId} acceso={carga.acceso} cola={cola} instalacionInicial={delQR}
+              proteger={proteger} />
+          )}
 
-        {carga.paso === 'listo' && pantalla === 'subir' && (
-          <Subir supabase={supabase} esEmpresa={carga.acceso.perfil === 'empresa'} proteger={proteger}
-            volver={volver} />
-        )}
-
-        {carga.paso === 'sin-acceso' && (
-          <>
-            <h1>No tienes acceso</h1>
-            <p>Tu cuenta no está dada de alta en ningún edificio, o está desactivada. Habla con la persona que administra el Libro.</p>
-            {botonCerrarSesion}
-          </>
-        )}
-
-        {carga.paso === 'error' && (
-          <>
-            <h1>No se pudo cargar</h1>
-            <p className="error" role="alert">{carga.mensaje}</p>
-            <div><button className="btn prim" onClick={reintentar}>Reintentar</button></div>
-            {botonCerrarSesion}
-          </>
-        )}
-      </main>
-    </>
+          {pantalla === 'subir' && (
+            <Subir supabase={supabase} esEmpresa={perfil === 'empresa'} proteger={proteger} />
+          )}
+        </main>
+      </div>
+    </div>
   )
 }
-
-const puedeSubir = (acceso: Acceso) => acceso.perfil === 'admin' || acceso.perfil === 'empresa'

@@ -10,12 +10,11 @@ type Opciones = { tipos: Opcion[]; instalaciones: Opcion[] }
  * Subir documentos: se eligen o se arrastran PDF, se rellena la ficha de cada uno y se guardan.
  * Cada archivo se sube por separado. Si uno falla, los demás siguen, y se puede repetir sin duplicar.
  */
-export function Subir({ supabase, esEmpresa, proteger, volver }: {
+export function Subir({ supabase, esEmpresa, proteger }: {
   supabase: SupabaseClient
   esEmpresa: boolean
   /** Avisa de si salir con «atrás» dejaría algo a medias. `null`: se puede salir sin preguntar. */
   proteger?: (pregunta: string | null) => void
-  volver: () => void
 }) {
   const [opciones, setOpciones] = useState<Opciones | null>(null)
   const [errorOpciones, setErrorOpciones] = useState('')
@@ -89,7 +88,6 @@ export function Subir({ supabase, esEmpresa, proteger, volver }: {
 
   return (
     <>
-      <div><button className="btn" onClick={volver} disabled={guardando}>← Inicio</button></div>
       <h1>Subir documentos</h1>
       <p className="suave">Elige o arrastra los PDF. Rellena la ficha de cada uno; el resto lo hace la aplicación.</p>
 

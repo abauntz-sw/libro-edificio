@@ -28,7 +28,9 @@ function Fila({ accion, children }: { accion?: () => void; children: ReactNode }
  * Lo que necesita atención, en Inicio (#111): avisos, próximas revisiones, últimos partes y cuántos documentos faltan.
  * Cada persona ve lo suyo, porque la base de datos solo le devuelve eso.
  */
-export function Resumen({ supabase, authId, acceso, accesoDeMemoria, actualizar, abrirDocumento, registrarEn, verHuecos }: {
+export function Resumen({
+  supabase, authId, acceso, accesoDeMemoria, actualizar, abrirDocumento, registrarEn, verHuecos, abrirParte, verPartes,
+}: {
   supabase: SupabaseClient
   authId: string
   acceso: Acceso
@@ -40,6 +42,9 @@ export function Resumen({ supabase, authId, acceso, accesoDeMemoria, actualizar,
   /** Abre el formulario de parte con esa instalación elegida, como un QR. */
   registrarEn: (instalacion: string) => void
   verHuecos: () => void
+  /** Abre la ficha de un parte, en la pantalla Partes. */
+  abrirParte: (id: string) => void
+  verPartes: () => void
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
@@ -137,8 +142,9 @@ export function Resumen({ supabase, authId, acceso, accesoDeMemoria, actualizar,
 
       <section className="pila seccion" aria-labelledby="t-partes">
         <h2 id="t-partes">Últimos partes</h2>
-        <p className="suave peq">Los que ya han llegado al Libro.</p>
-        <UltimosPartes partes={datos.partes} etiqueta="Últimos partes" />
+        <p className="suave peq">Los que ya han llegado al Libro. Toca uno para ver su ficha, con sus fotos.</p>
+        <UltimosPartes partes={datos.partes} etiqueta="Últimos partes" abrir={abrirParte} />
+        <div><button className="btn" onClick={verPartes}>Ver todos los partes</button></div>
       </section>
 
       <section className="pila seccion" aria-labelledby="t-faltan">

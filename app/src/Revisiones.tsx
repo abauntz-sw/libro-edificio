@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react'
-import { fechaCorta, mensajeError, SIN_RED } from './archivo.ts'
+import { fechaCorta, mensajeError } from './archivo.ts'
+import { enSuSitio, NUEVA } from './fichas.ts'
+import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
 import { hoyLocal } from './parte.ts'
 import {
   borradorDe, type Borrador, borrar, type Campo, type Contacto, faltaEnRevision, guardar, leerRevisiones,
@@ -11,21 +13,26 @@ type Carga = { paso: 'cargando' } | { paso: 'listo'; revisiones: Revision[]; con
 
 /**
  * Las revisiones previstas de una instalación, dentro de su ficha en Configuración › Instalaciones.
- * Tras cada cambio avisa con `alCambiar`, para que la ficha cuente otra vez sus revisiones.
+ * Como en la lista de instalaciones, cada una abre su ficha debajo (#123).
+ * Tras cada cambio avisa con `alCambiar`, para que la lista cuente otra vez sus revisiones.
+ * Con `avisar`, sus cambios sin guardar cuentan también en la ficha de la instalación: abrir otra pregunta antes de perderlos.
  */
-export function Revisiones({ supabase, edificio, instalacion, alCambiar }: {
+export function Revisiones({ supabase, edificio, instalacion, avisar, alCambiar }: {
   supabase: SupabaseClient
   edificio: string
   instalacion: { id: string; nombre: string }
+  avisar?: Avisar
   alCambiar: () => void
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
-  // Como en la lista de instalaciones, el formulario sustituye a la lista de revisiones.
-  const [abierta, setAbierta] = useState<Revision | 'nueva' | null>(null)
-  const [ocupado, setOcupado] = useState(false)
-  const [aviso, setAviso] = useState('')
-  const [error, setError] = useState('')
+  const ficha = useFicha('revision', {
+    alHacer: () => {
+      setIntento(n => n + 1)
+      alCambiar()
+    },
+    arriba: avisar,
+  })
 
   useEffect(() => {
     let vigente = true
@@ -36,28 +43,7 @@ export function Revisiones({ supabase, edificio, instalacion, alCambiar }: {
     return () => { vigente = false }
   }, [supabase, instalacion.id, intento])
 
-  function abrir(cual: Revision | 'nueva' | null) {
-    setAviso('')
-    setError('')
-    setAbierta(cual)
-  }
-
-  /** Hace un cambio. Si sale bien, vuelve a la lista al día. Si falla, deja el formulario como estaba. */
-  async function hacer(cambio: () => Promise<void>, hecho: string) {
-    setOcupado(true)
-    setError('')
-    try {
-      await cambio()
-      abrir(null)
-      setAviso(hecho)
-      setIntento(n => n + 1)
-      alCambiar()
-    } catch (e) {
-      setError(mensajeError(e as Error, SIN_RED))
-    } finally {
-      setOcupado(false)
-    }
-  }
+  const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
 
   return (
     <section className="pila" aria-labelledby="titulo-revisiones">
@@ -65,9 +51,6 @@ export function Revisiones({ supabase, edificio, instalacion, alCambiar }: {
       <p className="suave peq">
         Avisan en Inicio cuando se acerca su fecha. Al registrar el parte de una revisión, su próxima fecha se mueve sola.
       </p>
-
-      {aviso && <p className="hecho" role="status">{aviso}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
 
       {carga.paso === 'cargando' && <p className="suave">Cargando las revisiones…</p>}
 
@@ -78,56 +61,71 @@ export function Revisiones({ supabase, edificio, instalacion, alCambiar }: {
         </>
       )}
 
-      {carga.paso === 'listo' && abierta === null && (
+      {carga.paso === 'listo' && (
         <>
           {carga.revisiones.length === 0
             ? <p className="lista vacio">Todavía no tiene revisiones previstas.</p>
             : (
               <ul className="lista" aria-label={`Revisiones previstas de ${instalacion.nombre}`}>
                 {carga.revisiones.map(r => (
-                  <li key={r.id} className="item est">
-                    <div>
-                      <b>{r.descripcion}</b>
-                      <span className="suave peq">{resumen(r, carga.contactos)}</span>
-                      <span>
-                        <span className={`chip ${r.verificado ? 'ok' : 'aviso'}`}>{r.verificado ? 'Confirmada' : 'Sin confirmar'}</span>
-                      </span>
-                    </div>
-                    <button className="btn" onClick={() => abrir(r)} aria-label={`Editar ${r.descripcion}`}>Editar</button>
-                  </li>
+                  <Fila key={r.id} id={ficha.idFila(r.id)} abierta={ficha.abierta === r.id} hecho={ficha.hechoEn(r.id)}
+                    alternar={() => ficha.abrir(r.id)}
+                    ficha={ficha.abierta === r.id && (
+                      <div className="ficha">
+                        <Formulario
+                          revision={r} contactos={carga.contactos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                          alGuardar={b => ficha.hacer(() => guardar(supabase, edificio, instalacion.id, b, r.id),
+                            `Guardada: ${b.descripcion.trim()}.`, { fila: r.id })}
+                          alBorrar={() => ficha.hacer(() => borrar(supabase, r.id), `Borrada: ${r.descripcion}.`,
+                            enSuSitio(carga.revisiones.map(x => x.id), r.id))}
+                        />
+                        {error}
+                      </div>
+                    )}>
+                    <b>{r.descripcion}</b>
+                    <span className="suave peq">{resumen(r, carga.contactos)}</span>
+                    <span>
+                      <span className={`chip ${r.verificado ? 'ok' : 'aviso'}`}>{r.verificado ? 'Confirmada' : 'Sin confirmar'}</span>
+                    </span>
+                  </Fila>
                 ))}
               </ul>
             )}
-          <div><button className="btn" onClick={() => abrir('nueva')}>Añadir revisión</button></div>
+          {/* «Añadir revisión» está debajo de la lista: la nueva se abre en su sitio. */}
+          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          {ficha.abierta === NUEVA
+            ? (
+              <div className="ficha">
+                <Formulario
+                  revision={null} contactos={carga.contactos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                  alGuardar={b => ficha.hacer(() => guardar(supabase, edificio, instalacion.id, b), `Añadida: ${b.descripcion.trim()}.`)}
+                />
+                {error}
+              </div>
+            )
+            : <div><button className="btn" onClick={() => ficha.abrir(NUEVA)}>Añadir revisión</button></div>}
         </>
-      )}
-
-      {carga.paso === 'listo' && abierta !== null && (
-        <Formulario
-          revision={abierta === 'nueva' ? null : abierta} contactos={carga.contactos} ocupado={ocupado}
-          alCancelar={() => abrir(null)}
-          alGuardar={b => abierta === 'nueva'
-            ? hacer(() => guardar(supabase, edificio, instalacion.id, b), `Añadida: ${b.descripcion.trim()}.`)
-            : hacer(() => guardar(supabase, edificio, instalacion.id, b, abierta.id), `Guardada: ${b.descripcion.trim()}.`)}
-          alBorrar={abierta === 'nueva' ? undefined
-            : () => hacer(() => borrar(supabase, abierta.id), `Borrada: ${abierta.descripcion}.`)}
-        />
       )}
     </section>
   )
 }
 
-/** Los datos de una revisión. Sin `revision`, es una nueva. */
-function Formulario({ revision, contactos, ocupado, alGuardar, alCancelar, alBorrar }: {
+/**
+ * Los datos de una revisión. Sin `revision`, es una nueva, y lleva título.
+ * La de una que ya existe va debajo de su fila, que ya dice cuál es.
+ */
+function Formulario({ revision, contactos, ocupado, avisar, alGuardar, alCancelar, alBorrar }: {
   revision: Revision | null
   contactos: Contacto[]
   ocupado: boolean
+  avisar: Avisar
   alGuardar: (b: Borrador) => void
   alCancelar: () => void
   alBorrar?: () => void
 }) {
   const [b, setB] = useState(() => borradorDe(revision ?? undefined))
-  // El botón que abrió el formulario ya no está: el foco pasa al título, para quien usa teclado o lector.
+  useCambios(b, avisar)
+  // Una nueva se abre donde estaba «Añadir revisión», que ya no está: el foco pasa a su título.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), [])
 
@@ -155,8 +153,9 @@ function Formulario({ revision, contactos, ocupado, alGuardar, alCancelar, alBor
   const calculada = b.proxima ? '' : proximaDe(b)
 
   return (
-    <form className="ficha" onSubmit={enviar} aria-labelledby="titulo-revision">
-      <h3 id="titulo-revision" ref={titulo} tabIndex={-1}>{revision ? 'Editar revisión' : 'Añadir revisión'}</h3>
+    <form className="pila" onSubmit={enviar}
+      {...(revision ? { 'aria-label': `Editar ${revision.descripcion}` } : { 'aria-labelledby': 'titulo-revision' })}>
+      {!revision && <h3 id="titulo-revision" ref={titulo} tabIndex={-1}>Añadir revisión</h3>}
       <label className="campo">
         Qué se revisa
         <input name="descripcion" required maxLength={300} value={b.descripcion} onChange={e => cambiar({ descripcion: e.target.value })} />

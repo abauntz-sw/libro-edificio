@@ -1,6 +1,6 @@
 // Issue #101: la administración invita, cambia y da de baja a las personas desde el móvil.
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, abrirConfiguracion, abrirMenu, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, abrirConfiguracion, abrirMenu, fila, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -10,7 +10,7 @@ test.afterEach(() => {
   expect(supabase.desconocidas, 'peticiones que el Supabase de mentira no sabe contestar').toEqual([])
 })
 
-const fila = (page: Page, nombre: string) => page.getByRole('list', { name: 'Usuarios' }).getByRole('listitem').filter({ hasText: nombre })
+const persona = (page: Page, nombre: string) => page.getByRole('list', { name: 'Usuarios' }).getByRole('listitem').filter({ hasText: nombre })
 
 async function entrar(page: Page) {
   await abrirConfiguracion(page, 'Usuarios')
@@ -20,7 +20,7 @@ test('invita a una guarda nueva, le reenvía la invitación y la da de baja', as
   supabase = new SupabaseFalso('admin')
   await supabase.instalar(context)
   await entrar(page)
-  await expect(fila(page, 'Administración de Ejemplo')).toContainText('Activo')
+  await expect(persona(page, 'Administración de Ejemplo')).toContainText('Activo')
 
   await page.getByRole('button', { name: 'Invitar a una persona' }).click()
   await page.getByLabel('Nombre').fill('Guarda Nueva')
@@ -35,22 +35,22 @@ test('invita a una guarda nueva, le reenvía la invitación y la da de baja', as
   await page.getByRole('button', { name: 'Enviar invitación' }).click()
 
   await expect(page.getByRole('status')).toHaveText('Invitación enviada a nueva@example.com.')
-  await expect(fila(page, 'Guarda Nueva')).toContainText('No ha entrado')
+  await expect(persona(page, 'Guarda Nueva')).toContainText('No ha entrado')
   expect(supabase.invitaciones[0]).toMatchObject({ accion: 'invitar', perfil: 'guarda', contacto: 'nuevo' })
 
-  await page.getByRole('button', { name: 'Editar a Guarda Nueva' }).click()
+  await fila(page, 'Guarda Nueva').click()
   await page.getByRole('button', { name: 'Reenviar invitación' }).click()
   await expect(page.getByRole('status')).toHaveText('Invitación enviada otra vez a nueva@example.com.')
   expect(supabase.invitaciones[1]).toMatchObject({ accion: 'reenviar' })
 
   page.on('dialog', d => d.accept())
-  await page.getByRole('button', { name: 'Editar a Guarda Nueva' }).click()
+  await fila(page, 'Guarda Nueva').click()
   await page.getByRole('button', { name: 'Dar de baja' }).click()
-  await expect(fila(page, 'Guarda Nueva')).toContainText('De baja')
-  await page.getByRole('button', { name: 'Editar a Guarda Nueva' }).click()
+  await expect(persona(page, 'Guarda Nueva')).toContainText('De baja')
+  await fila(page, 'Guarda Nueva').click()
   await expect(page.getByRole('button', { name: 'Reenviar invitación' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Reactivar' }).click()
-  await expect(fila(page, 'Guarda Nueva')).toContainText('No ha entrado')
+  await expect(persona(page, 'Guarda Nueva')).toContainText('No ha entrado')
 })
 
 test('si la función o la base de datos dicen que no, se ve por qué y no se pierde lo escrito', async ({ page, context }) => {
@@ -67,8 +67,9 @@ test('si la función o la base de datos dicen que no, se ve por qué y no se pie
   await expect(page.getByLabel('Nombre')).toHaveValue('Vocal Repetida')
 
   // La única administradora no puede dejar de serlo: lo impide la base de datos.
-  await page.getByRole('button', { name: '← Usuarios' }).click()
-  await page.getByRole('button', { name: 'Editar a Administración de Ejemplo' }).click()
+  // La invitación tiene algo escrito: al abrir otra ficha, pregunta antes de perderlo.
+  page.once('dialog', d => void d.accept())
+  await fila(page, 'Administración de Ejemplo').click()
   await page.getByLabel('Perfil').selectOption('Consulta')
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByRole('alert')).toContainText('debe conservar al menos una persona administradora')

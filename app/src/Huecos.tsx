@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
+import { Accion, Acciones, useConBarra } from './Acciones.tsx'
 import { agrupar, type Grupo, huecosCsv, leerHuecos, nombreCsv } from './huecos.ts'
 
 type Carga =
@@ -7,9 +8,17 @@ type Carga =
   | { paso: 'listo'; grupos: Grupo[] }
   | { paso: 'error'; mensaje: string }
 
-/** El informe de huecos: qué documentos faltan, agrupados por instalación, y su descarga en CSV. */
-export function Huecos({ supabase }: { supabase: SupabaseClient }) {
+/**
+ * El informe de huecos: qué documentos faltan, agrupados por instalación, y su descarga en CSV.
+ * En el móvil, la descarga va en la barra de abajo, y la administración tiene ahí también «Subir documento» (#131).
+ */
+export function Huecos({ supabase, subir }: {
+  supabase: SupabaseClient
+  /** Para la administración, en la barra de abajo del móvil: ir a Subir. */
+  subir?: () => void
+}) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
+  const conBarra = useConBarra()
   const [intento, setIntento] = useState(0)
 
   useEffect(() => {
@@ -40,8 +49,16 @@ export function Huecos({ supabase }: { supabase: SupabaseClient }) {
     setTimeout(() => URL.revokeObjectURL(enlace.href), 1000)
   }
 
+  const conHuecos = carga.paso === 'listo' && carga.grupos.length > 0 ? carga.grupos : null
+
   return (
     <>
+      {/* Sin «Subir documento», la descarga es la principal. */}
+      <Acciones>
+        {conHuecos && <Accion icono="descargar" nombre="Descargar CSV" principal={!subir} onClick={() => descargar(conHuecos)} />}
+        {subir && <Accion icono="subir" nombre="Subir documento" principal onClick={subir} />}
+      </Acciones>
+
       <h1>Documentos que faltan</h1>
       <p className="suave">
         Lo que pide la plantilla para cada tipo de instalación y todavía no está en el Libro.
@@ -65,7 +82,7 @@ export function Huecos({ supabase }: { supabase: SupabaseClient }) {
         <>
           <div className="fila">
             <p>{resumen(carga.grupos)}</p>
-            <button className="btn prim" onClick={() => descargar(carga.grupos)}>Descargar CSV</button>
+            {!conBarra && <button className="btn prim" onClick={() => descargar(carga.grupos)}>Descargar CSV</button>}
           </div>
           <ul className="huecos">
             {carga.grupos.map(g => (

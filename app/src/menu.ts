@@ -9,8 +9,8 @@
 import type { Perfil } from './acceso.ts'
 
 /** Las pantallas de la aplicación. Cada una se apunta en el historial, para que «atrás» vuelva a la anterior (#93). */
-export type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'huecos' | 'subir' | 'parte' | 'configuracion'
-export const PANTALLAS: readonly Pantalla[] = ['inicio', 'archivo', 'papelera', 'huecos', 'subir', 'parte', 'configuracion']
+export type Pantalla = 'inicio' | 'archivo' | 'papelera' | 'partes' | 'huecos' | 'subir' | 'parte' | 'configuracion'
+export const PANTALLAS: readonly Pantalla[] = ['inicio', 'archivo', 'papelera', 'partes', 'huecos', 'subir', 'parte', 'configuracion']
 
 export interface Opcion {
   pantalla: Pantalla
@@ -20,6 +20,7 @@ export interface Opcion {
 const opcion = (pantalla: Pantalla, nombre: string): Opcion => ({ pantalla, nombre })
 const INICIO = opcion('inicio', 'Inicio')
 const ARCHIVO = opcion('archivo', 'Archivo')
+const PARTES = opcion('partes', 'Partes')
 const SUBIR = opcion('subir', 'Subir')
 const FALTAN = opcion('huecos', 'Faltan')
 const PARTE = opcion('parte', 'Registrar parte')
@@ -27,14 +28,15 @@ const PARTE = opcion('parte', 'Registrar parte')
 /**
  * Las opciones de cada perfil. `lista` va arriba; `abajo`, al pie, junto a la persona.
  * «Registrar parte» es la última de la lista y se ve destacada. «Configuración», solo para la administración, va abajo.
+ * «Partes», los que ya han llegado (#80), va detrás del Archivo: todos los perfiles los consultan.
  * La Papelera no está: es un apartado del Archivo. La base de datos comprueba los permisos igualmente.
  */
 export function opcionesDe(perfil: Perfil): { lista: Opcion[]; abajo: Opcion[] } {
   switch (perfil) {
-    case 'admin': return { lista: [INICIO, ARCHIVO, SUBIR, FALTAN, PARTE], abajo: [opcion('configuracion', 'Configuración')] }
-    case 'guarda': return { lista: [INICIO, ARCHIVO, FALTAN, PARTE], abajo: [] }
-    case 'empresa': return { lista: [INICIO, opcion('archivo', 'Tus documentos'), SUBIR, PARTE], abajo: [] }
-    case 'consulta': return { lista: [INICIO, ARCHIVO, FALTAN], abajo: [] }
+    case 'admin': return { lista: [INICIO, ARCHIVO, PARTES, SUBIR, FALTAN, PARTE], abajo: [opcion('configuracion', 'Configuración')] }
+    case 'guarda': return { lista: [INICIO, ARCHIVO, PARTES, FALTAN, PARTE], abajo: [] }
+    case 'empresa': return { lista: [INICIO, opcion('archivo', 'Tus documentos'), PARTES, SUBIR, PARTE], abajo: [] }
+    case 'consulta': return { lista: [INICIO, ARCHIVO, PARTES, FALTAN], abajo: [] }
   }
 }
 
@@ -45,7 +47,7 @@ export const opcionDe = (pantalla: Pantalla): Pantalla => pantalla === 'papelera
 export function tituloDe(pantalla: Pantalla, perfil: Perfil): string {
   if (pantalla === 'archivo' && perfil === 'empresa') return 'Tus documentos'
   const titulos: Record<Pantalla, string> = {
-    inicio: 'Inicio', archivo: 'Archivo', papelera: 'Papelera', huecos: 'Documentos que faltan', subir: 'Subir documentos',
+    inicio: 'Inicio', archivo: 'Archivo', papelera: 'Papelera', partes: 'Partes', huecos: 'Documentos que faltan', subir: 'Subir documentos',
     parte: 'Registrar parte', configuracion: 'Configuración',
   }
   return titulos[pantalla]

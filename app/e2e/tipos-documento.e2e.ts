@@ -1,6 +1,6 @@
 // Issue #20: la administración ve los tipos de documento y añade, renombra y borra los propios del edificio.
 import { expect, type Page, test } from '@playwright/test'
-import { abrirConfiguracion, SupabaseFalso } from './supabase-falso.ts'
+import { abrirConfiguracion, fila, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -19,7 +19,8 @@ test('añade un tipo, lo renombra y, como no tiene documentos, lo borra', async 
   await abrirConfiguracion(page, 'Tipos de documento')
   await expect(tipo(page, 'Certificado')).toContainText('2 documentos')
   await expect(tipo(page, 'Certificado')).toContainText('De serie')
-  await expect(page.getByRole('button', { name: 'Editar Certificado' })).toHaveCount(0)
+  // Los de serie no se abren: su fila no es un botón.
+  await expect(fila(page, 'Certificado')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Añadir tipo' }).click()
   await page.getByLabel('Nombre del tipo').fill('Registro de legionela')
@@ -30,15 +31,17 @@ test('añade un tipo, lo renombra y, como no tiene documentos, lo borra', async 
   const nuevo = () => supabase.tiposDocumento.find(t => t.edificio_id === 'e1')
   expect(nuevo()).toMatchObject({ nombre: 'Registro de legionela' })
 
-  await page.getByRole('button', { name: 'Editar Registro de legionela' }).click()
+  await fila(page, 'Registro de legionela').click()
   await page.getByLabel('Nombre del tipo').fill('Registro de legionela y ACS')
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
-  await expect(page.getByRole('status')).toHaveText('Guardado: Registro de legionela y ACS.')
+  // El aviso sale junto a su fila, y el foco vuelve a ella.
+  await expect(tipo(page, 'Registro de legionela y ACS').getByRole('status')).toHaveText('Guardado: Registro de legionela y ACS.')
+  await expect(fila(page, 'Registro de legionela y ACS')).toBeFocused()
   expect(nuevo()).toMatchObject({ nombre: 'Registro de legionela y ACS' })
 
   let pregunta = ''
   page.on('dialog', d => { pregunta = d.message(); void d.accept() })
-  await page.getByRole('button', { name: 'Editar Registro de legionela y ACS' }).click()
+  await fila(page, 'Registro de legionela y ACS').click()
   await page.getByRole('button', { name: 'Borrar' }).click()
   await expect(page.getByRole('status')).toHaveText('Borrado: Registro de legionela y ACS.')
   expect(pregunta).toBe('¿Borrar el tipo «Registro de legionela y ACS»?')
@@ -52,7 +55,7 @@ test('no repite el nombre de otro tipo, y uno con documentos no se borra', async
   await supabase.instalar(context)
   await abrirConfiguracion(page, 'Tipos de documento')
 
-  await page.getByRole('button', { name: 'Editar Libro de visitas' }).click()
+  await fila(page, 'Libro de visitas').click()
   await expect(page.getByText('En uso: 1 documento. Mientras tenga documentos, no se puede borrar.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
 
@@ -70,7 +73,7 @@ test('si la base de datos no deja borrarlo, lo dice y no se pierde nada', async 
   await abrirConfiguracion(page, 'Tipos de documento')
 
   // Mientras tanto, alguien ha subido un documento de ese tipo.
-  await page.getByRole('button', { name: 'Editar Libro de visitas' }).click()
+  await fila(page, 'Libro de visitas').click()
   supabase.documentos[0].tipo_id = 't-libro'
   page.on('dialog', d => void d.accept())
   await page.getByRole('button', { name: 'Borrar' }).click()

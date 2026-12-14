@@ -591,6 +591,13 @@ export class SupabaseFalso {
   private async contestarDocumentos(ruta: Route, url: URL) {
     const peticion = ruta.request()
     const filtro = url.searchParams.get('eliminado_en')
+    // Inicio de la consulta pide solo cuántos hay (#125): la librería lo lee de Content-Range.
+    if (peticion.method() === 'HEAD') {
+      const cuantos = this.documentos.filter(d => filtro !== 'is.null' || d.eliminado_en === null).length
+      return ruta.fulfill({
+        status: 200, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${cuantos}` }, body: '',
+      })
+    }
     if (peticion.method() === 'GET') {
       // Inicio de una empresa pide los que subió su cuenta (#125).
       const subidoPor = url.searchParams.get('subido_por')?.replace(/^eq\./, '')

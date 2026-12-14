@@ -132,7 +132,10 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
     // Qué documentos pide cada tipo de instalación: con los que faltan, cuánto está completo.
     supabase.from('plantilla_documentos').select('tipo_instalacion_id'),
     // La consulta mira si el edificio está al día: cuántos documentos hay, para saber qué parte está en vigor.
-    acceso.perfil === 'consulta' ? supabase.from('documentos').select('id').is('eliminado_en', null) : null,
+    // Solo el número, sin las filas: la base de datos no devuelve más de 1.000, y con más documentos se quedaría corto.
+    acceso.perfil === 'consulta'
+      ? supabase.from('documentos').select('id', { count: 'exact', head: true }).is('eliminado_en', null)
+      : null,
     // Una empresa, lo suyo: lo que subió su cuenta y los partes de su empresa de este año.
     // No puede leer las demás cuentas de su empresa: solo cuenta lo que subió la suya.
     empresa ? supabase.from('documentos').select('caduca').eq('subido_por', acceso.id).is('eliminado_en', null) : null,
@@ -186,7 +189,7 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
       .filter(i => i.estado === 'activa' || i.estado === 'por-confirmar')
       .reduce((total, i) => total + (pide.get(i.tipo_id) ?? 0), 0),
     revisiones: aplican.length,
-    documentos: documentos ? filasDe(documentos, 'los documentos').length : undefined,
+    documentos: documentos ? cuantasDe(documentos, 'los documentos') : undefined,
     misDocumentos: misDocumentos
       ? filasDe<{ caduca: string | null }>(misDocumentos, 'tus documentos').flatMap(d => d.caduca ? [d.caduca] : [])
       : undefined,
@@ -198,6 +201,12 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
 function filasDe<T>(r: { data: unknown[] | null; error: { message: string } | null }, que: string): T[] {
   if (r.error) throw new Error(`No se pudieron leer ${que}: ${r.error.message}`)
   return (r.data ?? []) as T[]
+}
+
+/** Cuántas filas hay, de una respuesta que solo las cuenta. */
+function cuantasDe(r: { count: number | null; error: { message: string } | null }, que: string): number {
+  if (r.error) throw new Error(`No se pudieron leer ${que}: ${r.error.message}`)
+  return r.count ?? 0
 }
 
 /** Si un aviso ya ha pasado su fecha. */

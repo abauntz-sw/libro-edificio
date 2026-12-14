@@ -104,17 +104,26 @@ describe('textoFaltan', () => {
   })
 })
 
-/** Un Supabase de mentira que contesta cada tabla con sus filas, o con un error. */
+/**
+ * Un Supabase de mentira que contesta cada tabla con sus filas, o con un error.
+ * Como el de verdad, no devuelve más de 1.000 filas (max_rows), pero con `count` sí dice cuántas hay.
+ */
 function supabaseFalso(tablas: Record<string, unknown[]>, errores: Record<string, string> = {}) {
   const pedidas: string[] = []
   const supabase = {
     from(tabla: string) {
       pedidas.push(tabla)
-      const respuesta = errores[tabla]
-        ? { data: null, error: { message: errores[tabla] } }
-        : { data: tablas[tabla] ?? [], error: null }
+      const filas = tablas[tabla] ?? []
+      const respuesta: Record<string, unknown> = errores[tabla]
+        ? { data: null, count: null, error: { message: errores[tabla] } }
+        : { data: filas.slice(0, 1000), count: null, error: null }
       const consulta = {
-        select: () => consulta, order: () => consulta, gte: () => consulta, limit: () => consulta, eq: () => consulta, is: () => consulta,
+        select: (_campos: string, opciones: { count?: string; head?: boolean } = {}) => {
+          if (opciones.count && !errores[tabla]) respuesta.count = filas.length
+          if (opciones.head) respuesta.data = null
+          return consulta
+        },
+        order: () => consulta, gte: () => consulta, limit: () => consulta, eq: () => consulta, is: () => consulta,
         then: (bien: (r: unknown) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(respuesta).then(bien, mal),
       }
       return consulta
@@ -192,6 +201,17 @@ describe('leerResumen', () => {
     // Solo los que caducan: uno sin caducidad no cuenta.
     expect(empresa.misDocumentos).toEqual(['2027-01-01'])
     expect(empresa.misPartes).toEqual(['2026-12-01'])
+  })
+
+  it('la consulta cuenta bien los documentos aunque haya más de 1.000', async () => {
+    const muchos = Array.from({ length: 1200 }, (_, i) => ({ id: `d-${i}`, caduca: null }))
+    const { supabase } = supabaseFalso({ ...tablas, documentos: muchos })
+    expect((await leerResumen(supabase, acceso('consulta'), dia)).documentos).toBe(1200)
+  })
+
+  it('si no se pueden contar los documentos, lo dice', async () => {
+    const { supabase } = supabaseFalso(tablas, { documentos: 'sin permiso' })
+    await expect(leerResumen(supabase, acceso('consulta'), dia)).rejects.toThrow('No se pudieron leer los documentos: sin permiso')
   })
 
   it('si una lectura falla, dice cuál', async () => {

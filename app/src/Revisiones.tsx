@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import { fechaCorta, mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
 import { hoyLocal } from './parte.ts'
 import {
   borradorDe, type Borrador, borrar, type Campo, type Contacto, faltaEnRevision, guardar, leerRevisiones,
@@ -92,7 +92,7 @@ export function Revisiones({ supabase, edificio, instalacion, avisar, alCambiar 
               </ul>
             )}
           {/* «Añadir revisión» está debajo de la lista: la nueva se abre en su sitio. */}
-          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          <Aviso hecho={ficha.hecho} />
           {ficha.abierta === NUEVA
             ? (
               <div className="ficha">

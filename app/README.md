@@ -43,7 +43,7 @@ En el móvil, cada pantalla enseña su contenido, y lo que se puede hacer con é
 
 - **Como mucho 4 botones**, con icono y texto. La principal va a la derecha, en verde y más ancha.
 - **Cada perfil ve lo suyo:** «Registrar parte», todos menos la consulta; la Papelera, Eliminar y «Subir documento», solo la administración; «Certificado» en Registrar parte, la administración y las empresas. En Faltan, sin «Subir documento», la principal es «Descargar CSV».
-- **«Caducados»** se queda marcado mientras filtra, y arriba se dice qué se está viendo, con «Quitar». Lo mismo **«Certificado»** en Registrar parte mientras el parte lleva uno: al pulsarlo otra vez, se quita.
+- **«Caducados»** se queda marcado mientras filtra, y arriba se dice qué se está viendo, con «Quitar». También **«Certificado»** en Registrar parte, mientras el parte lleva uno: al pulsarlo otra vez se elige otro, y se quita solo con «Quitar», junto a su nombre.
 - **Eliminar** sigue preguntando: la barra pasa a «No · Sí, a la papelera», y el foco va a «No».
 - **Lo secundario va en una hoja que sube desde abajo:** cómo organizar el Archivo, la instalación de Partes y la sección de Configuración. Es un diálogo: el foco se queda dentro, y se cierra con Escape, con «Listo», tocando fuera o al elegir.
 - **No tapa nada:** la barra va después del contenido y se queda pegada abajo al bajar. Al final de la página, lo último se ve entero. Respeta la zona de abajo del móvil.
@@ -143,6 +143,7 @@ En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**
 - **Al abrirla**, la pantalla la trae a la vista con `scrollIntoView({ block: 'nearest' })`: si ya se ve, no se mueve. En el móvil deja sitio a la barra de arriba y a la de abajo.
 - **Al cerrarla o guardar**, la lista sigue donde estaba, con el foco en la fila. El aviso de «Guardado» sale debajo de ella, no arriba del todo. Si se ha borrado, el aviso sale en su sitio.
 - **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
+- **Si falla el guardado**, el error sale en su ficha. Si mientras tanto se ha cerrado o se ha abierto otra, sale debajo de su fila.
 - **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
 
 Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.

@@ -126,6 +126,81 @@ test('la ficha se abre debajo de su fila, y con cambios sin guardar pregunta ant
   await expect(fila(page, 'Calor Ficticio SL')).toBeFocused()
 })
 
+/** Deja en espera los cambios de contactos. Al llamar a lo que devuelve, fallan: así da tiempo a abrir otra ficha. */
+async function guardadoQueFalla(page: Page) {
+  let fallar = () => {}
+  const espera = new Promise<void>(listo => { fallar = listo })
+  await page.route(/\/rest\/v1\/contactos(\?|$)/, async ruta => {
+    if (!['PATCH', 'POST'].includes(ruta.request().method())) return ruta.fallback()
+    await espera
+    await ruta.fulfill({
+      status: 400, headers: { 'access-control-allow-origin': '*' },
+      json: { code: 'P0001', message: 'fallo de prueba', details: null, hint: null },
+    })
+  })
+  return fallar
+}
+
+test('si falla el guardado con otra ficha ya abierta, el error sale en la fila que falló, no en la otra', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  await entrar(page)
+  const fallar = await guardadoQueFalla(page)
+  const empresa = lista(page).getByRole('listitem').filter({ has: fila(page, 'Calor Ficticio SL') })
+  const guarda = lista(page).getByRole('listitem').filter({ has: fila(page, 'Guarda de Ejemplo') })
+  page.on('dialog', d => void d.accept())
+
+  await fila(page, 'Calor Ficticio SL').click()
+  await empresa.getByLabel('Teléfono (opcional)').fill('600 000 010')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await fila(page, 'Guarda de Ejemplo').click()
+  fallar()
+
+  await expect(empresa.getByRole('alert')).toHaveText('No se ha podido guardar: fallo de prueba')
+  await expect(guarda.getByRole('alert')).toHaveCount(0)
+  // La otra sigue abierta, y se puede usar.
+  await expect(fila(page, 'Guarda de Ejemplo')).toHaveAttribute('aria-expanded', 'true')
+  await expect(guarda.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled()
+
+  // Al volver a abrir la que falló, se empieza de nuevo: sin el error.
+  await fila(page, 'Calor Ficticio SL').click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('si falla el guardado con la ficha ya cerrada, el error se dice igualmente', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  await entrar(page)
+  const fallar = await guardadoQueFalla(page)
+  const empresa = lista(page).getByRole('listitem').filter({ has: fila(page, 'Calor Ficticio SL') })
+  page.on('dialog', d => void d.accept())
+
+  await fila(page, 'Calor Ficticio SL').click()
+  await empresa.getByLabel('Teléfono (opcional)').fill('600 000 010')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await fila(page, 'Calor Ficticio SL').click()
+  await expect(fila(page, 'Calor Ficticio SL')).toHaveAttribute('aria-expanded', 'false')
+  fallar()
+  await expect(empresa.getByRole('alert')).toHaveText('No se ha podido guardar: fallo de prueba')
+})
+
+test('si falla algo nuevo con otra ficha ya abierta, el error sale arriba de la lista', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  await entrar(page)
+  const fallar = await guardadoQueFalla(page)
+  page.on('dialog', d => void d.accept())
+
+  await page.getByRole('button', { name: 'Añadir empresa o persona' }).click()
+  await page.getByLabel('Nombre').fill('Fontanería Ficticia SL')
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click()
+  await fila(page, 'Guarda de Ejemplo').click()
+  fallar()
+
+  await expect(page.getByRole('alert')).toHaveText('No se ha podido guardar: fallo de prueba')
+  await expect(lista(page).getByRole('alert')).toHaveCount(0)
+})
+
 test('la guarda no ve Empresas y personas', async ({ page, context }) => {
   supabase = new SupabaseFalso('guarda')
   await supabase.instalar(context)

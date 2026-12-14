@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Anadir } from './Acciones.tsx'
 import { mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
 import {
   borradorDe, type Borrador, borrar, cuenta, type Datos, EMPRESA_NUEVA, enlaceQR, type Estado, faltaEnAno, guardar,
   type Instalacion, leerInstalaciones, NOMBRE_ESTADO, porTipo,
@@ -92,7 +92,7 @@ export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
           <p className="suave">Lo que hay en el edificio. Todas salen en el formulario de parte, menos las que «no aplican».</p>
           {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
           {ficha.abierta !== NUEVA && <Anadir nombre="Añadir instalación" onClick={() => ficha.abrir(NUEVA)} />}
-          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          <Aviso hecho={ficha.hecho} />
           {/* La nueva aún no tiene fila: su ficha va arriba de la lista. */}
           {ficha.abierta === NUEVA && (
             <div className="ficha">

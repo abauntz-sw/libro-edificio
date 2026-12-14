@@ -358,6 +358,7 @@ button.item[aria-expanded="true"] .flecha { color: var(--fg); }
 button.item[aria-expanded="true"] .flecha svg { rotate: 180deg; }
 .lista > li { scroll-margin: 12px 0; }
 .lista > li > .hecho { border-top: 1px solid var(--linea); }
+.lista > li > .error { border-top: 1px solid var(--linea); padding: 10px 14px; }
 @media (max-width: 760px) {
   .lista > li { scroll-margin: calc(68px + env(safe-area-inset-top, 0px)) 0 calc(84px + env(safe-area-inset-bottom, 0px)); }
 }

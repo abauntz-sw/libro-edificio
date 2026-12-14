@@ -4,7 +4,7 @@ import { NOMBRE_PERFIL, type Perfil } from './acceso.ts'
 import { Anadir } from './Acciones.tsx'
 import { fechaCorta as fecha, hoy, mensajeError } from './archivo.ts'
 import { NUEVA } from './fichas.ts'
-import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
 import {
   activar, type Borrador, type Contacto, CONTACTO_NUEVO, contactosDe, estado, type Estado, guardar, invitar, leerUsuarios,
   llevaContacto, reenviar, type Usuario,
@@ -93,7 +93,7 @@ export function Usuarios({ supabase }: { supabase: SupabaseClient }) {
           <p className="suave">Quién puede entrar y qué ve. Cada persona entra con su correo y un código, sin contraseña.</p>
           {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
           {ficha.abierta !== NUEVA && <Anadir nombre="Invitar a una persona" onClick={() => ficha.abrir(NUEVA)} />}
-          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          <Aviso hecho={ficha.hecho} />
           {/* La invitación aún no tiene fila: su ficha va arriba de la lista. */}
           {ficha.abierta === NUEVA && (
             <div className="ficha">

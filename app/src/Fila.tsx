@@ -6,6 +6,14 @@ import { type Donde, type Hecho, NUEVA } from './fichas.ts'
 /** Un formulario avisa así de si tiene cambios sin guardar. `quien` lo distingue de otro abierto en la misma ficha. */
 export type Avisar = (quien: string, hay: boolean) => void
 
+/** El aviso de lo que se acaba de hacer en una lista, o el error si ha fallado. */
+export function Aviso({ hecho }: { hecho?: Hecho | null }) {
+  if (!hecho) return null
+  return hecho.fallo
+    ? <p className="error" role="alert">{hecho.texto}</p>
+    : <p className="hecho" role="status">{hecho.texto}</p>
+}
+
 /**
  * Una fila de lista que abre su ficha justo debajo, sin salir de la lista (#122, #123). Es la forma de toda la aplicación.
  * La fila es un botón con aria-expanded. La abierta se marca con algo más que el color: negrita y la flecha hacia arriba.
@@ -27,7 +35,7 @@ export function Fila({ id, abierta, alternar, lado, ficha, hecho, children }: {
   /** El nombre y los datos de la fila. */
   children: ReactNode
 }) {
-  const aviso = hecho && <p className="hecho" role="status">{hecho.texto}</p>
+  const aviso = <Aviso hecho={hecho} />
   const contenido = <><div>{children}</div>{lado}</>
   return (
     <li className={abierta ? 'abierta' : undefined}>
@@ -58,6 +66,7 @@ export function Fila({ id, abierta, alternar, lado, ficha, hecho, children }: {
  * - Al cerrarla, el foco vuelve a su fila, para seguir por la lista desde ahí.
  * - Si tiene cambios sin guardar, pregunta antes de perderlos.
  * - Tras guardar o borrar, dice lo hecho junto a la fila, no arriba del todo.
+ * - Si falla, el error sale en la ficha que falló. Si ya no está abierta, junto a su fila, y nunca en otra ficha.
  * `prefijo` distingue las filas de esta lista de las de otra en la misma página.
  * Con `arriba`, los cambios sin guardar cuentan también en la ficha que contiene la lista: las revisiones de una instalación.
  */
@@ -77,7 +86,8 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
   }
   const [hecho, setHecho] = useState<Hecho | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const [error, setError] = useState('')
+  // El error del último cambio, y de qué ficha era: cuando llega, puede haber ya otra abierta.
+  const [fallo, setFallo] = useState<{ de: string | null; texto: string } | null>(null)
   // Los formularios de la ficha abierta que tienen cambios sin guardar.
   const cambios = useRef(new Set<string>())
 
@@ -114,7 +124,7 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     flushSync(() => {
       setAbierta(id)
       setHecho(null)
-      setError('')
+      setFallo(null)
     })
     if (id !== NUEVA) llevar(id)
   }
@@ -125,7 +135,7 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     const era = abierta
     flushSync(() => {
       setAbierta(null)
-      setError('')
+      setFallo(null)
     })
     if (era && era !== NUEVA) enfocar(era)
   }
@@ -143,30 +153,39 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     if (cierra && donde.fila) enfocar(donde.fila)
   }
 
-  /** Hace un cambio. Si sale bien, termina. Si falla, la ficha se queda como estaba y dice el error. */
+  /** Hace un cambio. Si sale bien, termina. Si falla, la ficha se queda como estaba y dice el error: ver `fallo`. */
   async function hacer(cambio: () => Promise<unknown>, texto: string, donde?: Donde) {
     const de = ahora.current
     setOcupado(true)
-    setError('')
+    setFallo(null)
     try {
       await cambio()
       terminar(texto, donde, de)
       alHacer?.()
     } catch (e) {
-      setError(mensajeError(e as Error, SIN_RED))
+      setFallo({ de, texto: mensajeError(e as Error, SIN_RED) })
     } finally {
       setOcupado(false)
     }
   }
 
+  const enSuFicha = fallo !== null && fallo.de === abierta
+  // Lo que se dice en la lista: el error de una ficha que ya no está abierta o, si no hay, lo último hecho.
+  // Algo nuevo no tiene fila, así que su error se dice arriba de la lista.
+  const dicho: Hecho | null = fallo && !enSuFicha
+    ? { texto: fallo.texto, fallo: true, fila: fallo.de && fallo.de !== NUEVA ? fallo.de : undefined }
+    : hecho
+
   return {
-    abierta, abrir, cerrar, terminar, hacer, ocupado, error, idFila, cambiado, llevar,
+    abierta, abrir, cerrar, terminar, hacer, ocupado, idFila, cambiado, llevar,
+    /** El error de la ficha abierta. El de otra se dice en la lista, con `hecho` y `hechoEn`. */
+    error: enSuFicha ? fallo.texto : '',
     /** Cierra sin preguntar ni mover el foco: cuando cambia la lista entera. */
     quitar: () => setAbierta(null),
     /** Lo hecho que no es de ninguna fila, como algo nuevo: se dice arriba de la lista. */
-    hecho: hecho && !hecho.fila ? hecho : null,
+    hecho: dicho && !dicho.fila ? dicho : null,
     /** Lo hecho que se dice junto a la fila `id`. */
-    hechoEn: (id: string) => hecho?.fila === id ? hecho : undefined,
+    hechoEn: (id: string) => dicho?.fila === id ? dicho : undefined,
   }
 }
 

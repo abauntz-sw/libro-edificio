@@ -9,8 +9,8 @@ export const NUEVA = ':nueva'
 /** Dónde se dice lo que se acaba de hacer: junto a una fila (debajo, o encima con `antes`), o sin `fila`, arriba de la lista. */
 export type Donde = { fila?: string; antes?: boolean }
 
-/** Lo que se acaba de hacer, como «Guardado: Antena.», y dónde se dice. */
-export type Hecho = Donde & { texto: string }
+/** Lo que se acaba de hacer, como «Guardado: Antena.», y dónde se dice. Con `fallo`, es el error de lo que no se ha podido hacer. */
+export type Hecho = Donde & { texto: string; fallo?: boolean }
 
 /**
  * Dónde decir que se ha borrado una fila: en su sitio, para no mover a nadie de donde estaba.

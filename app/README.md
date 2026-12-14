@@ -143,6 +143,7 @@ En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**
 - **Al abrirla**, la pantalla la trae a la vista con `scrollIntoView({ block: 'nearest' })`: si ya se ve, no se mueve. En el móvil deja sitio a la barra de arriba y a la de abajo.
 - **Al cerrarla o guardar**, la lista sigue donde estaba, con el foco en la fila. El aviso de «Guardado» sale debajo de ella, no arriba del todo. Si se ha borrado, el aviso sale en su sitio.
 - **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
+- **Si falla el guardado**, el error sale en su ficha. Si mientras tanto se ha cerrado o se ha abierto otra, sale debajo de su fila.
 - **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
 
 Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.

@@ -4,7 +4,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import lectorQR from 'jsqr'
 import { PDFDocument } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { CODIGO_SEPARADORA } from './separadora.ts'
+import { leerCodigo } from './separadora.ts'
 
 // jsqr es un módulo antiguo: sus tipos lo describen envuelto en «default», pero Node entrega la función directamente.
 const leerQR = lectorQR as unknown as typeof lectorQR.default
@@ -15,8 +15,10 @@ const ESCALA = 150 / 72
 /** Lo que se sabe de un PDF tras mirarlo página a página. */
 export interface Analisis {
   paginas: number
-  /** Posiciones de las hojas separadoras. La primera página es la 0. */
+  /** Posiciones de las hojas separadoras, también las de tipo. La primera página es la 0. */
   separadoras: number[]
+  /** De esas, las que son de tipo: su posición y el nombre del tipo, como «Certificado». */
+  tipos: Map<number, string>
   /** Cuántas páginas tienen texto que se puede buscar. */
   paginasConTexto: number
 }
@@ -25,7 +27,7 @@ export interface Analisis {
 export async function analizar(pdf: Uint8Array): Promise<Analisis> {
   // pdf.js se queda con los datos que recibe y no admite un Buffer de Node, así que se le da una copia.
   const tarea = getDocument({ data: new Uint8Array(pdf), verbosity: 0 })
-  const analisis: Analisis = { paginas: 0, separadoras: [], paginasConTexto: 0 }
+  const analisis: Analisis = { paginas: 0, separadoras: [], tipos: new Map(), paginasConTexto: 0 }
   try {
     const documento = await tarea.promise
     analisis.paginas = documento.numPages
@@ -42,7 +44,9 @@ export async function analizar(pdf: Uint8Array): Promise<Analisis> {
       // El lienzo de @napi-rs/canvas hace el papel del de un navegador, que es lo que espera pdf.js.
       await pagina.render({ canvas: lienzo as unknown as HTMLCanvasElement, viewport: vista }).promise
       const imagen = lienzo.getContext('2d').getImageData(0, 0, ancho, alto)
-      if (leerQR(imagen.data, ancho, alto)?.data === CODIGO_SEPARADORA) analisis.separadoras.push(n - 1)
+      const hoja = leerCodigo(leerQR(imagen.data, ancho, alto)?.data)
+      if (hoja) analisis.separadoras.push(n - 1)
+      if (hoja?.tipo) analisis.tipos.set(n - 1, hoja.tipo)
       pagina.cleanup()
     }
   } finally {
@@ -79,6 +83,18 @@ export function agrupar(totalPaginas: number, separadoras: number[]): number[][]
   }
   if (actual.length > 0) grupos.push(actual)
   return grupos
+}
+
+/**
+ * El tipo de cada documento de `agrupar`: el de la última hoja de tipo que tiene delante. Vacío si no hay ninguna.
+ * Una hoja separadora normal no lo cambia: detrás de una hoja de tipo puede ir todo un montón de certificados.
+ */
+export function tipoDeCada(grupos: number[][], tipos: Map<number, string>): string[] {
+  const hojas = [...tipos.keys()].sort((a, b) => a - b)
+  return grupos.map(grupo => {
+    const ultima = hojas.filter(hoja => hoja < grupo[0]).at(-1)
+    return ultima === undefined ? '' : tipos.get(ultima)!
+  })
 }
 
 /**

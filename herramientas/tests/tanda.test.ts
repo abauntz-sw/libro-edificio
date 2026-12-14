@@ -79,6 +79,33 @@ test('un escaneo con 3 documentos y 2 separadoras queda en 3 PDF, y el original 
   expect(lista).toEqual([{ original, sha256: antes, pdf: 'tanda-01.pdf, tanda-02.pdf, tanda-03.pdf' }])
 })
 
+test('con hojas de tipo, cada PDF queda apuntado con su tipo y su huella', async () => {
+  const original = join(carpeta, 'tanda.pdf')
+  await writeFile(original, await comoEscaneo(await pdfFicticio([
+    'Papel ficticio sin tipo', '--- Certificado', 'Certificado ficticio uno', '---', 'Certificado ficticio dos', '--- Acta de inspección', 'Acta ficticia',
+  ])))
+  const salida = join(carpeta, 'salida')
+
+  const { creados, conTipo } = await prepararTanda([original], salida, false)
+
+  expect(await readdir(salida)).toEqual(['.preparados.csv', '.tipos.csv', 'tanda-01.pdf', 'tanda-02.pdf', 'tanda-03.pdf', 'tanda-04.pdf'])
+  expect(conTipo).toBe(3)
+  const lista = leerCsv(await readFile(join(salida, '.tipos.csv'), 'utf8')).filas
+  expect(lista).toEqual([
+    { pdf: 'tanda-02.pdf', sha256: await huella(creados[1]), tipo: 'Certificado' },
+    { pdf: 'tanda-03.pdf', sha256: await huella(creados[2]), tipo: 'Certificado' },
+    { pdf: 'tanda-04.pdf', sha256: await huella(creados[3]), tipo: 'Acta de inspección' },
+  ])
+}, 30_000)
+
+test('el tipo no pasa de un PDF escaneado al siguiente', async () => {
+  await writeFile(join(carpeta, 'a.pdf'), await comoEscaneo(await pdfFicticio(['--- Informe', 'Informe ficticio'])))
+  await writeFile(join(carpeta, 'b.pdf'), await comoEscaneo(await pdfFicticio(['Papel ficticio sin tipo'])))
+  const salida = join(carpeta, 'salida')
+  expect((await prepararTanda([join(carpeta, 'a.pdf'), join(carpeta, 'b.pdf')], salida, false)).conTipo).toBe(1)
+  expect(leerCsv(await readFile(join(salida, '.tipos.csv'), 'utf8')).filas.map(f => f.pdf)).toEqual(['a.pdf'])
+})
+
 test('una segunda tanda en la misma carpeta se suma a la lista de preparados', async () => {
   const salida = join(carpeta, 'Escaneos 2026-11')
   for (const nombre of ['uno.pdf', 'dos.pdf']) {
@@ -100,6 +127,15 @@ test.skipIf(!conOcr)('con OCR, los 3 PDF tienen texto que se puede buscar', asyn
   expect((await texto(creados[0])).toLowerCase()).toContain('extintores')
   expect((await texto(creados[1])).toLowerCase()).toContain('contrato')
   expect((await texto(creados[2])).toLowerCase()).toContain('legionela')
+}, 180_000)
+
+test.skipIf(!conOcr)('con OCR, el tipo queda apuntado con la huella del PDF ya terminado', async () => {
+  const original = join(carpeta, 'tanda.pdf')
+  await writeFile(original, await comoEscaneo(await pdfFicticio(['--- Certificado', 'Certificado ficticio de extintores'])))
+  const salida = join(carpeta, 'salida')
+  const { creados } = await prepararTanda([original], salida)
+  expect(leerCsv(await readFile(join(salida, '.tipos.csv'), 'utf8')).filas)
+    .toEqual([{ pdf: 'tanda.pdf', sha256: await huella(creados[0]), tipo: 'Certificado' }])
 }, 180_000)
 
 test.skipIf(!conLibreOffice)('un .docx ficticio pasa a PDF y el original sigue igual', async () => {

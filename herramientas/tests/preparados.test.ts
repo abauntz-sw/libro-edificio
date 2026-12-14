@@ -1,10 +1,11 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { huella } from '../src/archivos.ts'
+import type { Fila } from '../src/csv.ts'
 import { combinar, escanear } from '../src/listado.ts'
-import { apuntarPreparados, buscarPreparados, marcarPreparados } from '../src/preparados.ts'
+import { apuntarPreparados, apuntarTipos, buscarPreparados, buscarTipos, marcarPreparados, ponerTipos } from '../src/preparados.ts'
 
 let carpeta: string
 beforeEach(async () => { carpeta = await mkdtemp(join(tmpdir(), 'preparados-')) })
@@ -75,4 +76,35 @@ test('al repetir escanear no repite el aviso', async () => {
 test('sin lista de preparados, no avisa de nada', async () => {
   await writeFile(join(carpeta, 'a.pdf'), 'uno')
   expect(await buscarPreparados([carpeta])).toEqual(new Map())
+})
+
+test('escanear pone el tipo de su hoja, también si el PDF ha cambiado de nombre', async () => {
+  const { caja, tanda } = await cajaPreparada()
+  const pdf = join(tanda, 'tanda-01.pdf')
+  await apuntarTipos(tanda, [{ pdf: 'tanda-01.pdf', sha256: await huella(pdf), tipo: 'Acta de inspección' }])
+  await rename(pdf, join(tanda, 'extintores.pdf'))
+
+  const escaneadas = await escanear([tanda, caja])
+  expect(ponerTipos(escaneadas, await buscarTipos([tanda, caja]))).toBe(1)
+  expect(escaneadas.filter(f => f.tipo !== '').map(f => [f.nombre, f.tipo])).toEqual([['extintores.pdf', 'Acta de inspección']])
+  // La lista de tipos no sale como documento.
+  expect(escaneadas.some(f => f.nombre.endsWith('.csv'))).toBe(false)
+})
+
+test('al repetir escanear, el tipo que ha cambiado o borrado una persona se queda como está', async () => {
+  const { tanda } = await cajaPreparada()
+  await writeFile(join(tanda, 'tanda-02.pdf'), 'segundo documento')
+  for (const pdf of ['tanda-01.pdf', 'tanda-02.pdf']) {
+    await apuntarTipos(tanda, [{ pdf, sha256: await huella(join(tanda, pdf)), tipo: 'Informe' }])
+  }
+  const listar = async (anteriores: Fila[]) => {
+    const escaneadas = await escanear([tanda])
+    ponerTipos(escaneadas, await buscarTipos([tanda]))
+    return combinar(anteriores, escaneadas).filas
+  }
+  const primera = await listar([])
+  expect(primera.map(f => f.tipo)).toEqual(['Informe', 'Informe'])
+  primera[0].tipo = 'certificado'
+  primera[1].tipo = ''
+  expect((await listar(primera)).map(f => f.tipo)).toEqual(['certificado', ''])
 })

@@ -22,6 +22,7 @@ Deja el papel escaneado y los textos editables listos para `escanear`. Todo se h
 
 ```bash
 npm run preparar -- --separadora hoja-separadora.pdf
+npm run preparar -- --separadora hoja-certificado.pdf --tipo "Certificado"
 npm run preparar -- [--salida <carpeta>] [--sin-ocr] <carpeta o archivo> [más carpetas o archivos]
 ```
 
@@ -32,6 +33,23 @@ npm run preparar -- [--salida <carpeta>] [--sin-ocr] <carpeta o archivo> [más c
 3. Escanea el montón seguido a un solo PDF, a 200 o 300 ppp.
 4. Ejecuta `preparar` con ese PDF.
 
+#### Si el papel está ordenado por tipo
+
+Con una **hoja de tipo** delante de cada grupo, no hay que escribir el tipo fila a fila en el listado. Es una hoja separadora que además dice el tipo: lleva su nombre en grande y, en el QR, para el programa.
+
+1. Crea una por cada tipo, con `--separadora` y `--tipo`.
+2. Pon la de «Certificado» delante de los certificados, la de «Informe» delante de los informes, y así.
+3. Entre un documento y el siguiente del mismo grupo sigue yendo la hoja separadora. Delante de una hoja de tipo no hace falta: también separa.
+
+```text
+[Certificado]  certificado 1  [separadora]  certificado 2  [Informe]  informe 1
+```
+
+- Lo que va delante de la primera hoja de tipo se queda sin tipo.
+- El tipo no pasa de un PDF al siguiente. Si el montón se escanea en varios PDF, cada uno empieza con su hoja de tipo.
+- Si una hoja de tipo sale tan sucia que no se lee, el programa no corta por ella, y lo de detrás se lleva el tipo anterior. Al acabar, `preparar` dice cuántos PDF ha creado: si son menos que tus documentos, falta alguna hoja. Revisa siempre la columna `tipo`.
+- **De momento, `importar` solo admite el identificador del tipo.** Hasta que admita también el nombre (#137), crea la hoja con él, como `--tipo contrato-mantenimiento`, o cámbialo en el listado.
+
 ### Qué hace
 
 - **PDF escaneados:** busca las páginas con el QR, corta por ellas y deja un PDF por documento, sin las separadoras. Después pasa el OCR en español y euskera, para que el texto se pueda buscar. Las páginas que ya tienen texto no se rehacen.
@@ -41,6 +59,7 @@ npm run preparar -- [--salida <carpeta>] [--sin-ocr] <carpeta o archivo> [más c
 - **Salida:** una carpeta nueva por tanda. Si no se dice otra con `--salida`, `Escaneos AAAA-MM`, con el año y el mes de hoy, junto a la primera carpeta o archivo de entrada. Nunca dentro de este repositorio, que es público: si la carpeta de salida queda dentro, `preparar` se para sin crear nada.
 - **Originales:** solo se leen. Tampoco se escribe encima de nada que ya esté en la carpeta de salida: si ya tiene alguno de los nombres, `preparar` se para antes de crear nada.
 - **Lista de lo preparado:** en la carpeta de la tanda deja `.preparados.csv`, con la ruta y la huella de cada original y los PDF que salieron de él. Así `escanear` reconoce después los originales, y nadie carga por error la tanda entera o el `.docx` en vez de los PDF.
+- **Tipo de cada PDF:** si el montón llevaba hojas de tipo, deja también `.tipos.csv`, con la huella de cada PDF y su tipo. De ahí lo toma `escanear`.
 
 Un escaneo `tanda.pdf` con tres documentos da `tanda-01.pdf`, `tanda-02.pdf` y `tanda-03.pdf`. Un `acta.docx` da `acta-docx.pdf`.
 
@@ -142,6 +161,7 @@ Qué hace:
 
 - Rellena `ruta_original`, `nombre`, `extension`, `tamano_mb`, `fecha_modificacion` y `sha256`.
 - Deja vacías las columnas que rellena una persona: `incluir`, `tipo`, `titulo`, `fecha`, `emisor`, `instalaciones` y `caduca`.
+- Pone en `tipo` el de su hoja de tipo, si la tanda las llevaba. Solo en las filas nuevas: lo que cambies o borres después se queda como lo dejes.
 - Marca los archivos repetidos. `duplicado_de` apunta al primero con el mismo contenido.
 - Avisa en `aviso` de lo que no es PDF y de lo que pasa de 100 MB, que GitHub no admite.
 - Avisa en `aviso` de los originales que ya pasaron por `preparar`: hay que cargar los PDF que salieron de ellos. `importar` no los carga.
@@ -281,8 +301,9 @@ npm run tipos   # comprobación de tipos de TypeScript
 |---|---|
 | `src/preparar.ts` | La orden `preparar` |
 | `src/tanda.ts` | Prepara una tanda: corta, pasa el OCR y convierte a PDF |
-| `src/separadora.ts` | Crea la hoja separadora |
-| `src/partir.ts` | Encuentra las hojas separadoras y corta el PDF |
+| `src/separadora.ts` | Crea la hoja separadora y las hojas de tipo, y lee su código |
+| `src/partir.ts` | Encuentra las hojas separadoras, corta el PDF y dice el tipo de cada documento |
+| `src/preparados.ts` | Las listas que deja `preparar` para `escanear`: los originales ya preparados y el tipo de cada PDF |
 | `src/externos.ts` | Llama a `ocrmypdf` y a LibreOffice |
 | `src/escanear.ts` | La orden `escanear` |
 | `src/importar.ts` | La orden `importar` |

@@ -9,8 +9,8 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { fileURLToPath } from 'node:url'
 import { huella, listarArchivos } from './archivos.ts'
 import { aPdf, hayOcr, libreOffice, ocr } from './externos.ts'
-import { analizar, partir, yaEstaListo } from './partir.ts'
-import { apuntarPreparados, type Preparado } from './preparados.ts'
+import { agrupar, analizar, partir, tipoDeCada, yaEstaListo } from './partir.ts'
+import { apuntarPreparados, apuntarTipos, type ConTipo, type Preparado } from './preparados.ts'
 
 /** Formatos de texto editable que se pasan a PDF. */
 export const EDITABLES = ['docx', 'odt']
@@ -20,6 +20,8 @@ export interface Resumen {
   creados: string[]
   /** Archivos que no necesitan preparación y se han dejado donde estaban. */
   sinTocar: string[]
+  /** Cuántos de los creados llevan el tipo de su hoja de tipo. */
+  conTipo: number
 }
 
 /** Nombre de la carpeta de una tanda: «Escaneos AAAA-MM». */
@@ -79,7 +81,8 @@ export function nombresDeSalida(archivos: string[], nombre: (archivo: string) =>
 
 /**
  * Prepara los archivos de `rutas`, que pueden ser carpetas o archivos sueltos:
- * - cada PDF escaneado se parte por sus hojas separadoras y se le pasa el OCR;
+ * - cada PDF escaneado se parte por sus hojas separadoras y se le pasa el OCR. Si lleva hojas de tipo, se apunta
+ *   el tipo de cada documento;
  * - un PDF sin hojas separadoras y con texto en todas sus páginas ya está listo y no se toca;
  * - cada .docx u .odt se pasa a PDF;
  * - el resto no se toca: entra tal cual en `escanear`.
@@ -115,7 +118,7 @@ export async function prepararTanda(rutas: string[], salida: string, conOcr = tr
   }
 
   await mkdir(salida, { recursive: true })
-  const resumen: Resumen = { creados: [], sinTocar: archivos.filter(a => !escaneos.includes(a) && !editables.includes(a)) }
+  const resumen: Resumen = { creados: [], sinTocar: archivos.filter(a => !escaneos.includes(a) && !editables.includes(a)), conTipo: 0 }
 
   // Nunca se escribe encima de un archivo que ya está en la carpeta de salida. Ya se ha comprobado arriba;
   // esto es por si dos nombres coinciden al añadir los números de las partes.
@@ -137,16 +140,24 @@ export async function prepararTanda(rutas: string[], salida: string, conOcr = tr
       if (yaEstaListo(analisis)) { resumen.sinTocar.push(escaneo); continue }
       const nombre = nombres.get(escaneo)!
       const partes = await partir(contenido, analisis.separadoras)
+      // En el mismo orden que las partes.
+      const tipos = tipoDeCada(agrupar(analisis.paginas, analisis.separadoras), analisis.tipos)
+      const conTipo: ConTipo[] = []
       const antes = resumen.creados.length
       for (const [i, parte] of partes.entries()) {
         // Un escaneo con varios documentos da «nombre-01.pdf», «nombre-02.pdf»…
         const sufijo = partes.length > 1 ? `-${String(i + 1).padStart(2, '0')}` : ''
         const final = destino(`${nombre}${sufijo}.pdf`)
-        if (!conOcr) { await writeFile(final, parte); continue }
-        const sinOcr = join(temporal, `${resumen.creados.length}.pdf`)
-        await writeFile(sinOcr, parte)
-        await ocr(sinOcr, final)
+        if (conOcr) {
+          const sinOcr = join(temporal, `${resumen.creados.length}.pdf`)
+          await writeFile(sinOcr, parte)
+          await ocr(sinOcr, final)
+        } else await writeFile(final, parte)
+        // La huella es la del PDF ya terminado: el OCR lo cambia.
+        if (tipos[i]) conTipo.push({ pdf: basename(final), sha256: await huella(final), tipo: tipos[i] })
       }
+      await apuntarTipos(salida, conTipo)
+      resumen.conTipo += conTipo.length
       preparados.push({
         original: escaneo, sha256: createHash('sha256').update(contenido).digest('hex'),
         pdf: resumen.creados.slice(antes).map(c => basename(c)).join(', '),

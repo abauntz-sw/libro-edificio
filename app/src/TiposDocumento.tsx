@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Anadir } from './Acciones.tsx'
 import { mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
 import { borrar, type Datos, enUso, faltaEnNombre, guardar, leerTipos, resumen, type TipoDocumento } from './tipos-documento.ts'
 
 type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
@@ -70,7 +70,7 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
           </p>
           {/* Con su ficha abierta, no: sobra, y en la barra se confundiría con el botón de guardar. */}
           {ficha.abierta !== NUEVA && <Anadir nombre="Añadir tipo" onClick={() => ficha.abrir(NUEVA)} />}
-          {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+          <Aviso hecho={ficha.hecho} />
           {/* Lo nuevo aún no tiene fila: su ficha va arriba de la lista. */}
           {ficha.abierta === NUEVA && (
             <div className="ficha">

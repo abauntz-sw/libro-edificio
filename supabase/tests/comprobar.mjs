@@ -470,6 +470,54 @@ await como('admin', async () => {
   ok((await filas('delete from public.tipos_documento where id = $1 returning id', [propio])).length === 1, 'la administración borra un tipo propio sin documentos')
 }, { guardar: true })
 
+console.log('\nTipo de documento por su nombre')
+// tipo_documento_para (#137): el tipo que se llama así y, si no está, uno nuevo del edificio.
+const tipoPara = async nombre => (await filas('select public.tipo_documento_para($1) as id', [nombre]))[0].id
+const cuantosTipos = () => cuenta('select 1 from public.tipos_documento')
+/** El código del error, o '' si no falla. Así se sabe que falla por lo que se comprueba y no por otra cosa. */
+async function codigo(fn) {
+  await db.exec('savepoint prueba_codigo')
+  try { await fn(); await db.exec('release savepoint prueba_codigo'); return '' }
+  catch (e) { await db.exec('rollback to savepoint prueba_codigo'); return e.code }
+}
+await como('admin', async () => {
+  const antes = await cuantosTipos()
+  ok(await tipoPara('CERTIFICADO') === 'certificado' && await tipoPara(' poliza  de seguro ') === 'poliza-seguro',
+    'un tipo de serie se encuentra sin distinguir mayúsculas, tildes ni espacios')
+  ok(await cuantosTipos() === antes, 'y no se crea otro')
+  ok(await tipoPara(' Memoria  técnica ') === 'memoria-tecnica', 'un tipo que falta se crea, con identificador legible')
+  ok(await cuenta(`select 1 from public.tipos_documento where id = 'memoria-tecnica' and nombre = 'Memoria técnica' and edificio_id = $1`, [edificio]) === 1,
+    'es del edificio, y su nombre se guarda como se escribió, sin espacios de más')
+  ok(await tipoPara('MEMORIA TECNICA') === 'memoria-tecnica' && await cuantosTipos() === antes + 1, 'el mismo nombre dos veces da el mismo tipo')
+}, { guardar: true })
+await como('admin', async () => {
+  // Como los que ya se han creado en Configuración: su identificador es un UUID.
+  await nuevoTipo('Libro de visitas')
+  ok(await tipoPara('libro de visitas') === await id('tipos_documento', 'nombre', 'Libro de visitas'), 'encuentra un tipo propio creado en Configuración')
+  // Al cambiar el nombre de un tipo, su identificador no cambia: sigue ocupado.
+  await db.query(`update public.tipos_documento set nombre = 'Memoria de la obra' where id = 'memoria-tecnica'`)
+  ok(await tipoPara('Memoria técnica') === 'memoria-tecnica-2', 'si el identificador ya está ocupado, lleva un número')
+  // Las mismas reglas que limpiar() en functions/_compartido/nombres.ts, que pone nombre a los archivos.
+  ok(await tipoPara('Revisión nº 3 (caldera)') === 'revision-no-3-caldera', 'el identificador solo lleva a-z, 0-9 y guiones')
+  const largo = await tipoPara('Certificado de la instalación de protección contra el rayo')
+  ok(largo === 'certificado-de-la-instalacion-de', `un nombre largo da un identificador de 40 caracteres como mucho, sin partir palabras (${largo})`)
+  await db.query(`select public.registrar_documento('88888888-8888-4888-8888-888888888841', 'memoria-tecnica-2', 'Memoria ficticia', $1, '',
+    'documentos/2026/2026-01-01_memoria-tecnica-2_ficticia_88888888-8888-4888-8888-888888888841.pdf', 'memoria.pdf', repeat('d', 64), '{}'::uuid[])`, [hoy])
+  ok(await cuenta(`select 1 from public.documentos where tipo_id = 'memoria-tecnica-2'`) === 1, 'un documento se registra con el tipo nuevo')
+})
+await como('admin', async () => {
+  for (const [nombre, que] of [[null, 'sin nombre'], ['   ', 'con el nombre en blanco'], ['¿?', 'sin letras ni números'], ['a'.repeat(101), 'de más de 100 caracteres']]) {
+    ok(await codigo(() => tipoPara(nombre)) === '22023', `no se crea un tipo ${que}`)
+  }
+})
+// Ni para crear uno ni para buscar uno que ya está.
+for (const quien of ['consulta', 'guarda', 'calor', 'otro', 'anon']) {
+  await como(quien, async () => {
+    ok(await codigo(() => tipoPara('Acta de la junta')) === '42501' && await codigo(() => tipoPara('Certificado')) === '42501',
+      `${quien} no usa tipo_documento_para`)
+  })
+}
+
 console.log('\nFicha del edificio desde la aplicación')
 for (const quien of ['consulta', 'guarda', 'calor']) {
   await como(quien, async () => {
@@ -532,6 +580,18 @@ await como('admin', async () => {
   ok(await cuenta('select 1 from public.instalaciones where edificio_id = $1', ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']) === 0, 'no ve otro edificio')
   ok(await cuenta('select 1 from public.tipos_documento where id = $1', ['propio-otro']) === 0, 'no ve tipos de otro edificio')
   ok(await falla(() => parteSimple('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'preventivo')), 'no registra en otro edificio')
+})
+await como('admin', async () => {
+  ok(await tipoPara('Propio') === 'propio', 'un nombre que solo tiene otro edificio da un tipo nuevo, no el suyo')
+})
+await como('otro', async () => {
+  // Una administradora del otro edificio, solo para esta prueba: se deshace al terminar.
+  await db.exec('reset role')
+  await db.query(`insert into public.usuarios (edificio_id, auth_id, nombre, perfil)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', $1, 'Administración de Otro', 'admin')`, [cuentas.otro])
+  await db.exec('set local role authenticated')
+  ok(await cuenta(`select 1 from public.tipos_documento where id = 'memoria-tecnica'`) === 0, 'otro edificio no ve el tipo creado en este')
+  ok(await tipoPara('Memoria técnica') === 'memoria-tecnica-2', 'y si crea uno con el mismo nombre, es suyo y lleva un número')
 })
 await como('admin', async () => ok(await falla(() => db.query(`update public.documentos set tipo_id = 'propio-otro' where id = $1`, [doc])), 'no usa tipos de otro edificio'))
 await como('admin', async () => ok(await falla(() => db.query(`insert into public.instalaciones (edificio_id, nombre, tipo_id) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','x','gas')`)), 'no crea datos en otro edificio'))

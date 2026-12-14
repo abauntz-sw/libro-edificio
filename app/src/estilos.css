@@ -198,8 +198,8 @@ main { padding-block: 24px 56px; }
 .accion-nombre { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accion:active { background: var(--sup2); }
 @media (hover: hover) { .accion:hover { background: var(--sup2); color: var(--fg); } }
-/* Marcada mientras está activa, como «Caducados»: fondo, color y letra más gruesa. No solo el color. */
-.accion[aria-pressed="true"] { background: var(--pino-sua); color: var(--pino-sua-fg); font-weight: 700; }
+/* Marcada mientras está activa, como «Caducados», o si ya hay un archivo: fondo, color y letra más gruesa. No solo el color. */
+.accion[aria-pressed="true"], .accion.marcado { background: var(--pino-sua); color: var(--pino-sua-fg); font-weight: 700; }
 /* La principal: a la derecha, en verde y más ancha, con el icono al lado del texto. */
 .accion.principal {
   order: 1; flex: 1.6 1 0; flex-direction: row; gap: 8px; padding: 4px 12px;
@@ -211,7 +211,7 @@ main { padding-block: 24px 56px; }
 .accion:has(input:focus-visible) { outline: 2px solid var(--pino); outline-offset: 2px; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) {
-  .accion[aria-pressed="true"] { outline: 2px solid CanvasText; }
+  .accion[aria-pressed="true"], .accion.marcado { outline: 2px solid CanvasText; }
   .accion.principal { border: 2px solid ButtonText; }
 }
 
@@ -358,6 +358,7 @@ button.item[aria-expanded="true"] .flecha { color: var(--fg); }
 button.item[aria-expanded="true"] .flecha svg { rotate: 180deg; }
 .lista > li { scroll-margin: 12px 0; }
 .lista > li > .hecho { border-top: 1px solid var(--linea); }
+.lista > li > .error { border-top: 1px solid var(--linea); padding: 10px 14px; }
 @media (max-width: 760px) {
   .lista > li { scroll-margin: calc(68px + env(safe-area-inset-top, 0px)) 0 calc(84px + env(safe-area-inset-bottom, 0px)); }
 }

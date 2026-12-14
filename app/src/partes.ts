@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Acceso } from './acceso.ts'
 import { motivoFuncion, SIN_RED } from './archivo.ts'
 import { type Configuracion, leerConfiguracion } from './configuracion.ts'
+import { cortarA } from './parte.ts'
 import { esMio, type FilaParte, type ParteVisto, quienLoHizo } from './resumen.ts'
 
 /** Cuántos partes se piden de una vez. Los siguientes llegan con «Ver más partes». */
@@ -175,7 +176,7 @@ export async function bajarFoto(
     // Una foto pesa poco, pero con poca cobertura tarda: un minuto.
     respuesta = await traer(direccion, {
       headers: { Authorization: `Bearer ${token}`, apikey: clavePublica },
-      signal: AbortSignal.timeout(60_000),
+      signal: cortarA(60_000),
     })
   } catch {
     throw new Error(SIN_RED)

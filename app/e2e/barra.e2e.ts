@@ -185,7 +185,7 @@ test('en Partes, la barra no tapa nada, la instalación se elige en una hoja y �
   await expect(instalacionElegida(page)).toHaveText('Protección contra incendios')
 })
 
-test('en Registrar parte, «Certificado» se queda marcado mientras lo lleva, y al pulsarlo otra vez se quita', async ({ page, context }) => {
+test('en Registrar parte, «Certificado» se queda marcado mientras lo lleva: al pulsarlo se cambia, y solo se quita con «Quitar»', async ({ page, context }) => {
   await entrarComo(page, context, 'admin')
   await irA(page, 'Registrar parte')
   await page.getByRole('heading', { name: '¿Dónde?' }).waitFor()
@@ -195,14 +195,25 @@ test('en Registrar parte, «Certificado» se queda marcado mientras lo lleva, y 
   await expect(page.getByText('Añadir certificado')).toHaveCount(0)
 
   await page.locator('input[accept="application/pdf,.pdf"]').setInputFiles(pdf('certificado caldera.pdf'))
-  const certificado = barra(page).getByRole('button', { name: 'Certificado' })
-  await expect(certificado).toHaveAttribute('aria-pressed', 'true')
+  const certificado = acciones(page).filter({ hasText: 'Certificado' })
+  await expect(certificado).toHaveClass(/marcado/)
   await expect(page.getByText('Certificado: certificado caldera.pdf')).toBeVisible()
+
+  // Pulsarlo otra vez abre el selector, y el certificado sigue ahí.
+  const selector = page.waitForEvent('filechooser')
   await certificado.click()
+  const elegir = await selector
+  await expect(page.getByText('Certificado: certificado caldera.pdf')).toBeVisible()
+  // Si se elige otro, lo cambia.
+  await elegir.setFiles(pdf('certificado corregido.pdf'))
+  await expect(page.getByText('Certificado: certificado corregido.pdf')).toBeVisible()
   await expect(page.getByText('Certificado: certificado caldera.pdf')).toHaveCount(0)
+
+  // Solo se quita con «Quitar».
+  await page.getByRole('button', { name: 'Quitar', exact: true }).click()
+  await expect(page.getByText('Certificado: certificado corregido.pdf')).toHaveCount(0)
+  await expect(certificado).not.toHaveClass(/marcado/)
   await expect(acciones(page)).toHaveText(['Foto', 'Certificado', 'Enviar parte'])
-  // Vuelve a ser el selector de archivos: ya no está marcado.
-  await expect(barra(page).getByRole('button', { name: 'Certificado', pressed: true })).toHaveCount(0)
 })
 
 test('en Subir, «Guardar» está apagado hasta que se elige un PDF', async ({ page, context }) => {

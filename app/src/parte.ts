@@ -342,9 +342,10 @@ export type FilaParte = ReturnType<typeof filaParte>
 
 /**
  * Una señal que corta la petición a los `ms` milisegundos. Hace lo que `AbortSignal.timeout`, que no existe
- * en Safari 15 ni en Chrome 102 o anteriores. Allí fallaba en cada envío y el parte se quedaba pendiente para siempre.
+ * en Safari 15 ni en Chrome 102 o anteriores. Allí fallaba siempre, como si no hubiera red: los partes no se enviaban
+ * y sus fotos no se veían. Toda petición con límite de tiempo debe usar esta.
  */
-function cortarA(ms: number): AbortSignal {
+export function cortarA(ms: number): AbortSignal {
   const control = new AbortController()
   setTimeout(() => control.abort(), ms)
   return control.signal

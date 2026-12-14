@@ -60,8 +60,8 @@ interface Comun {
   disabled?: boolean
 }
 
-const clases = (principal?: boolean, peligro?: boolean, apagado?: boolean) =>
-  ['accion', principal && 'principal', peligro && 'peligro', apagado && 'apagado'].filter(Boolean).join(' ')
+const clases = (principal?: boolean, peligro?: boolean, apagado?: boolean, marcado?: boolean) =>
+  ['accion', principal && 'principal', peligro && 'peligro', apagado && 'apagado', marcado && 'marcado'].filter(Boolean).join(' ')
 
 /** Un botón de la barra, con icono y texto. `pulsado` lo deja marcado mientras está activo, como «Caducados». */
 export function Accion({ icono, nombre, principal, peligro, disabled, pulsado, autoFocus, onClick }: Comun & {
@@ -82,14 +82,16 @@ export function Accion({ icono, nombre, principal, peligro, disabled, pulsado, a
  * Un botón de la barra que abre el selector de archivos del móvil, como «Foto» o «Elegir PDF».
  * Sigue siendo un <input type="file"> dentro de su <label>: así lo abre cualquier navegador.
  * El campo no se ve, pero se llega a él con el tabulador, y entonces se marca el botón entero.
+ * `marcado` lo deja marcado cuando ya hay un archivo, como el certificado del parte. Al pulsarlo, se elige otro.
  */
-export function AccionArchivo({ icono, nombre, principal, disabled, accept, multiple, alElegir }: Comun & {
+export function AccionArchivo({ icono, nombre, principal, disabled, marcado, accept, multiple, alElegir }: Comun & {
+  marcado?: boolean
   accept: string
   multiple?: boolean
   alElegir: (e: ChangeEvent<HTMLInputElement>) => void
 }) {
   return (
-    <label className={clases(principal, false, disabled)}>
+    <label className={clases(principal, false, disabled, marcado)}>
       <input type="file" className="oculto" accept={accept} multiple={multiple} disabled={disabled} onChange={alElegir} />
       <Dibujo icono={icono} />
       <span className="accion-nombre">{nombre}</span>

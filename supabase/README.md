@@ -17,6 +17,7 @@ Esquema de Supabase (PostgreSQL) del Libro del Edificio.
 | `migrations/20261123000000_nombres_legibles.sql` | Las rutas de los documentos y las fotos admiten el nombre legible, con la fecha y una descripción delante del identificador. Las de antes siguen valiendo |
 | `migrations/20261124000000_parte_sin_fecha_futura.sql` | Rechaza un parte con fecha posterior a mañana, para que un móvil con el reloj mal no deje parada una revisión |
 | `migrations/20261209000000_avisos_con_instalacion.sql` | Cada aviso trae su instalación: la de la revisión, o los nombres de las del documento, con los permisos de quien mira |
+| `migrations/20261214000000_tipo_documento_para.sql` | Añade `tipo_documento_para`: da el tipo de documento con ese nombre y, si no está, lo crea para el edificio |
 | `seed.sql` | Carga un albergue ficticio. Nunca se usa en producción |
 | `tests/comprobar.mjs` | Comprueba el esquema y los permisos de cada perfil |
 | `config.toml` | Configuración de la CLI de Supabase |
@@ -144,5 +145,6 @@ returning u.nombre, u.email, u.perfil;
 
 - **Permisos:** todo cambio de permisos lleva su comprobación en `tests/comprobar.mjs`.
 - **Documentos:** se crean con `registrar_documento`, no con un `insert` directo. Su ruta es `documentos/AAAA/<fecha>_<tipo>_<descripción>_<id>.<extensión>`, o la de antes, `documentos/AAAA/<id>.<extensión>`. Siempre acaba en su propio identificador: una ficha no puede apuntar a otro archivo del repositorio.
+- **Tipos de documento:** `tipo_documento_para('Memoria técnica')` da el identificador del tipo con ese nombre, sin distinguir mayúsculas, tildes, espacios ni signos. Busca primero entre los comunes y después entre los del edificio. Si no está, lo crea para el edificio, con un identificador legible: `memoria-tecnica`, o `memoria-tecnica-2` si ya está ocupado. Solo la puede usar la administración.
 - **Tablas y funciones nuevas:** nacen cerradas para la clave pública, y las funciones no las puede ejecutar nadie más que su dueño. Cada migración que cree una debe dar solo los permisos necesarios, por ejemplo `grant execute ... to authenticated`. Las tablas nuevas de `public` siguen abiertas por defecto para `authenticated`: la seguridad por filas manda. `comprobar.mjs` avisa si algo queda abierto a la clave pública.
 - **Partes:** no se cambian ni se borran. Una corrección es un parte nuevo.

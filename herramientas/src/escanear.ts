@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { escribirCsv, leerCsv } from './csv.ts'
 import { destinoEnElLibro, estaEnElLibro } from './en-el-libro.ts'
 import { COLUMNAS, combinar, escanear } from './listado.ts'
-import { buscarPreparados, marcarPreparados } from './preparados.ts'
+import { buscarPreparados, buscarTipos, marcarPreparados, ponerTipos } from './preparados.ts'
 import { avisoUnidadDeRed, unidadesDeRed } from './red.ts'
 
 const USO = 'Uso: npm run escanear -- --salida listado.csv <carpeta o archivo> [más carpetas o archivos]'
@@ -63,6 +63,7 @@ async function principal(): Promise<void> {
   }
 
   const escaneadas = await escanear(rutas, [salida])
+  ponerTipos(escaneadas, await buscarTipos(rutas))
   const { filas, nuevas, desaparecidas, movidas, cambiadas } = combinar(anteriores, escaneadas, process.platform, cargadas)
   const preparados = marcarPreparados(filas, await buscarPreparados(rutas))
   await writeFile(salida, escribirCsv(columnas, filas), 'utf8')

@@ -18,6 +18,7 @@ export const LARGO_DESCRIPCION = 40
 /**
  * Deja un texto en minúsculas, sin acentos y solo con a-z, 0-9 y guiones.
  * «Revisión nº 3 (caldera)» queda «revision-no-3-caldera».
+ * Hace lo mismo que interno.limpiar, en la base de datos (#137): si cambia una, cambia la otra.
  */
 export function limpiar(texto: string): string {
   return texto

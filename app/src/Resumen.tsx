@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Acceso } from './acceso.ts'
 import { fechaCorta, hoy, mensajeError } from './archivo.ts'
+import { type Cifra, cifrasDe, type Destino, type EnEsteMovil } from './panel.ts'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 import {
   type Aviso, avisosDeHoy, cuando, DIAS_AVISO_INICIO, leerResumen, proximasDeHoy, type Resumen as Datos, textoFaltan, vencido,
@@ -24,12 +25,30 @@ function Fila({ accion, children }: { accion?: () => void; children: ReactNode }
     : <div className="item est">{children}</div>
 }
 
+/** Una cifra de arriba de Inicio (#125). Si lleva a alguna lista, es un botón; si no, solo se lee. */
+function LaCifra({ cifra: c, ir }: { cifra: Cifra; ir: (d: Destino) => void }) {
+  const contenido = (
+    <>
+      <span className="cifra-valor">{c.valor}</span>
+      <span className="cifra-nombre">{c.nombre}</span>
+      <span className={`chip ${c.marca.clase}`}>{c.marca.texto}</span>
+    </>
+  )
+  const clase = `cifra ${c.marca.clase}`
+  const destino = c.destino
+  return destino
+    ? <button type="button" className={clase} onClick={() => ir(destino)}>{contenido}</button>
+    : <div className={clase}>{contenido}</div>
+}
+
 /**
- * Lo que necesita atención, en Inicio (#111): avisos, próximas revisiones, últimos partes y cuántos documentos faltan.
+ * Lo que necesita atención, en Inicio (#111): arriba, unas cifras que llevan a su lista (#125); debajo, avisos,
+ * próximas revisiones, últimos partes y cuántos documentos faltan.
  * Cada persona ve lo suyo, porque la base de datos solo le devuelve eso.
  */
 export function Resumen({
-  supabase, authId, acceso, accesoDeMemoria, actualizar, abrirDocumento, registrarEn, verHuecos, abrirParte, verPartes,
+  supabase, authId, acceso, accesoDeMemoria, actualizar, movil, abrirDocumento, registrarEn, verHuecos, abrirParte, verPartes,
+  verCaducados,
 }: {
   supabase: SupabaseClient
   authId: string
@@ -38,6 +57,8 @@ export function Resumen({
   accesoDeMemoria: boolean
   /** Cambia cuando llega un parte de este móvil: entonces se vuelve a leer, para que salga entre los últimos. */
   actualizar: number
+  /** Lo que solo sabe este móvil, para sus cifras: los partes que esperan la red y los rechazados. */
+  movil: EnEsteMovil
   abrirDocumento: (id: string) => void
   /** Abre el formulario de parte con esa instalación elegida, como un QR. */
   registrarEn: (instalacion: string) => void
@@ -45,6 +66,8 @@ export function Resumen({
   /** Abre la ficha de un parte, en la pantalla Partes. */
   abrirParte: (id: string) => void
   verPartes: () => void
+  /** El Archivo, con «Caducados o por caducar» ya elegido. */
+  verCaducados: () => void
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
@@ -77,6 +100,18 @@ export function Resumen({
   const proximas = proximasDeHoy(datos.proximas, dia)
   // La consulta solo mira: una revisión no le lleva a registrar el parte.
   const registra = acceso.perfil !== 'consulta'
+  const cifras = cifrasDe(datos, acceso.perfil, dia, movil)
+
+  /** Adonde lleva una cifra: otra pantalla, o una lista de aquí, con el foco en su título. */
+  function ir(destino: Destino) {
+    if (destino === 'caducados') return verCaducados()
+    if (destino === 'huecos') return verHuecos()
+    if (destino === 'partes') return verPartes()
+    const aqui = document.getElementById({ avisos: 't-avisos', proximas: 't-proximas', 'en-este-movil': 'en-este-movil' }[destino])
+    aqui?.scrollIntoView({ block: 'start' })
+    aqui?.focus({ preventScroll: true })
+  }
+
   const accionDe = (a: Aviso) =>
     a.clase === 'documento' ? () => abrirDocumento(a.id)
     : registra && a.instalacionId ? () => registrarEn(a.instalacionId as string)
@@ -94,8 +129,14 @@ export function Resumen({
         <p>Tus instalaciones: <b>{datos.instalaciones.join(', ') || 'ninguna'}</b>.</p>
       )}
 
+      {cifras.length > 0 && (
+        <ul className="cifras" aria-label="De un vistazo">
+          {cifras.map(c => <li key={c.clave}><LaCifra cifra={c} ir={ir} /></li>)}
+        </ul>
+      )}
+
       <section className="pila seccion" aria-labelledby="t-avisos">
-        <h2 id="t-avisos">Avisos</h2>
+        <h2 id="t-avisos" tabIndex={-1}>Avisos</h2>
         {avisos.length === 0 ? <p className="suave">No hay nada vencido ni que venza en {DIAS_AVISO_INICIO} días.</p> : (
           <>
             <p className="suave peq">
@@ -119,7 +160,7 @@ export function Resumen({
       </section>
 
       <section className="pila seccion" aria-labelledby="t-proximas">
-        <h2 id="t-proximas">Próximas revisiones</h2>
+        <h2 id="t-proximas" tabIndex={-1}>Próximas revisiones</h2>
         {proximas.length === 0 ? <p className="suave">No hay revisiones con fecha prevista.</p> : (
           <>
             {registra && <p className="suave peq">Toca una para registrar su parte.</p>}

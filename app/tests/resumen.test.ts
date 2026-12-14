@@ -104,17 +104,26 @@ describe('textoFaltan', () => {
   })
 })
 
-/** Un Supabase de mentira que contesta cada tabla con sus filas, o con un error. */
+/**
+ * Un Supabase de mentira que contesta cada tabla con sus filas, o con un error.
+ * Como el de verdad, no devuelve más de 1.000 filas (max_rows), pero con `count` sí dice cuántas hay.
+ */
 function supabaseFalso(tablas: Record<string, unknown[]>, errores: Record<string, string> = {}) {
   const pedidas: string[] = []
   const supabase = {
     from(tabla: string) {
       pedidas.push(tabla)
-      const respuesta = errores[tabla]
-        ? { data: null, error: { message: errores[tabla] } }
-        : { data: tablas[tabla] ?? [], error: null }
+      const filas = tablas[tabla] ?? []
+      const respuesta: Record<string, unknown> = errores[tabla]
+        ? { data: null, count: null, error: { message: errores[tabla] } }
+        : { data: filas.slice(0, 1000), count: null, error: null }
       const consulta = {
-        select: () => consulta, order: () => consulta, gte: () => consulta, limit: () => consulta,
+        select: (_campos: string, opciones: { count?: string; head?: boolean } = {}) => {
+          if (opciones.count && !errores[tabla]) respuesta.count = filas.length
+          if (opciones.head) respuesta.data = null
+          return consulta
+        },
+        order: () => consulta, gte: () => consulta, limit: () => consulta, eq: () => consulta, is: () => consulta,
         then: (bien: (r: unknown) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(respuesta).then(bien, mal),
       }
       return consulta
@@ -132,15 +141,23 @@ describe('leerResumen', () => {
     revisiones: [
       { id: 'r-1', instalacion_id: 'i-calor', descripcion: 'Revisión de la caldera', proxima: '2026-12-20', responsable_id: 'c-calor' },
       { id: 'r-2', instalacion_id: 'i-pozo', descripcion: 'Revisión del pozo', proxima: '2026-12-21', responsable_id: null },
+      // Con la periodicidad por definir: sin fecha.
+      { id: 'r-3', instalacion_id: 'i-calor', descripcion: 'Revisión por definir', proxima: null, responsable_id: null },
     ],
     partes: [parte({ id: 'p-1', autor_id: 'u-guarda' })],
     huecos: [{ instalacion_id: 'i-calor' }, { instalacion_id: 'i-calor' }, { instalacion_id: 'i-incendios' }],
     instalaciones: [
-      { id: 'i-calor', nombre: 'Calefacción y agua caliente', estado: 'activa' },
-      { id: 'i-incendios', nombre: 'Protección contra incendios', estado: 'activa' },
-      { id: 'i-pozo', nombre: 'Pozo', estado: 'no-aplica' },
+      { id: 'i-calor', nombre: 'Calefacción y agua caliente', estado: 'activa', tipo_id: 'calefaccion-acs' },
+      { id: 'i-incendios', nombre: 'Protección contra incendios', estado: 'activa', tipo_id: 'contraincendios' },
+      { id: 'i-pozo', nombre: 'Pozo', estado: 'no-aplica', tipo_id: 'agua' },
     ],
     contactos: [{ id: 'c-calor', nombre: 'Calor Ficticio SL' }],
+    // La caldera pide 3 documentos; los extintores, 2; el pozo, 1, pero no aplica.
+    plantilla_documentos: [
+      { tipo_instalacion_id: 'calefaccion-acs' }, { tipo_instalacion_id: 'calefaccion-acs' }, { tipo_instalacion_id: 'calefaccion-acs' },
+      { tipo_instalacion_id: 'contraincendios' }, { tipo_instalacion_id: 'contraincendios' }, { tipo_instalacion_id: 'agua' },
+    ],
+    documentos: [{ id: 'd-1', caduca: '2027-01-01' }, { id: 'd-2', caduca: null }],
   }
 
   it('junta lo de cada tabla, con los nombres de las instalaciones', async () => {
@@ -164,6 +181,38 @@ describe('leerResumen', () => {
       id: 'r-1', descripcion: 'Revisión de la caldera', fecha: '2026-12-20', instalacionId: 'i-calor',
       instalacion: 'Calefacción y agua caliente', aCargo: true,
     }])
+  })
+
+  it('para las cifras (#125), cuenta lo que pide la plantilla y las revisiones que aplican', async () => {
+    const { supabase, pedidas } = supabaseFalso(tablas)
+    const r = await leerResumen(supabase, acceso('admin'), dia)
+    expect(r.esperados).toBe(5)
+    // La de la caldera y la que no tiene fecha. La del pozo no: no aplica.
+    expect(r.revisiones).toBe(2)
+    expect(r.revisionesSinFecha).toBe(1)
+    // La administración no lee los documentos ni los partes de nadie en concreto.
+    expect(r.documentos).toBeUndefined()
+    expect(r.misDocumentos).toBeUndefined()
+    expect(pedidas.filter(t => t === 'documentos')).toEqual([])
+  })
+
+  it('la consulta cuenta los documentos, y la empresa lee lo suyo', async () => {
+    expect((await leerResumen(supabaseFalso(tablas).supabase, acceso('consulta'), dia)).documentos).toBe(2)
+    const empresa = await leerResumen(supabaseFalso(tablas).supabase, acceso('empresa'), dia)
+    // Solo los que caducan: uno sin caducidad no cuenta.
+    expect(empresa.misDocumentos).toEqual(['2027-01-01'])
+    expect(empresa.misPartes).toEqual(['2026-12-01'])
+  })
+
+  it('la consulta cuenta bien los documentos aunque haya más de 1.000', async () => {
+    const muchos = Array.from({ length: 1200 }, (_, i) => ({ id: `d-${i}`, caduca: null }))
+    const { supabase } = supabaseFalso({ ...tablas, documentos: muchos })
+    expect((await leerResumen(supabase, acceso('consulta'), dia)).documentos).toBe(1200)
+  })
+
+  it('si no se pueden contar los documentos, lo dice', async () => {
+    const { supabase } = supabaseFalso(tablas, { documentos: 'sin permiso' })
+    await expect(leerResumen(supabase, acceso('consulta'), dia)).rejects.toThrow('No se pudieron leer los documentos: sin permiso')
   })
 
   it('si una lectura falla, dice cuál', async () => {

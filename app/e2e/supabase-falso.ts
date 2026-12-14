@@ -74,6 +74,12 @@ const TABLAS: Record<string, unknown[]> = {
     id: 'r-anual', instalacion_id: 'i-incendios', descripcion: 'Revisión anual por empresa mantenedora',
     periodicidad_meses: 12, responsable_id: 'c-extintores', proxima: aDias(120),
   }],
+  // Lo que pide la plantilla a cada tipo de instalación: a la caldera, 3 documentos; a los extintores, 2.
+  // Con los 3 que faltan, la documentación está completa en un 40 % (#125).
+  plantilla_documentos: [
+    { tipo_instalacion_id: 'calefaccion-acs' }, { tipo_instalacion_id: 'calefaccion-acs' }, { tipo_instalacion_id: 'calefaccion-acs' },
+    { tipo_instalacion_id: 'contraincendios' }, { tipo_instalacion_id: 'contraincendios' },
+  ],
   // Lo que pide la plantilla y falta: 3 documentos en 2 instalaciones.
   huecos: [
     { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', falta: 'Contrato de mantenimiento' },
@@ -120,6 +126,8 @@ const partesDeEjemplo = () => [
 export interface DocumentoFalso {
   id: string; tipo_id: string; titulo: string; fecha: string; emisor: string; caduca: string | null
   nombre_original: string; eliminado_en: string | null; eliminado_por: string | null
+  /** Quién lo subió. El contrato caducado lo subió la cuenta de Calor Ficticio SL: es suyo, para su Inicio (#125). */
+  subido_por?: string | null
   documento_instalaciones: { instalacion_id: string }[]
 }
 
@@ -131,6 +139,7 @@ const documentosDeEjemplo = (): DocumentoFalso[] => [
   ['d-licencia', 'licencia', 'Licencia de actividad', '2021-06-02', 'Ayuntamiento de Villaficticia', null, 'scan0013.pdf', []],
 ].map(([id, tipo_id, titulo, fecha, emisor, caduca, nombre_original, instalaciones]) => ({
   id, tipo_id, titulo, fecha, emisor, caduca, nombre_original, eliminado_en: null, eliminado_por: null,
+  subido_por: id === 'd-calor' ? 'u-calor' : 'u-admin',
   documento_instalaciones: (instalaciones as string[]).map(instalacion_id => ({ instalacion_id })),
 }) as DocumentoFalso)
 
@@ -164,8 +173,11 @@ export class SupabaseFalso {
   partesViejos: Record<string, unknown>[] = []
   /** Los documentos del Archivo y de la Papelera. Se cambian al mandarlos a la papelera o recuperarlos. */
   documentos = documentosDeEjemplo()
-  /** Las instalaciones del edificio. Un test puede añadir más. */
-  instalaciones = [...TABLAS.instalaciones] as Record<string, unknown>[]
+  /**
+   * Las instalaciones del edificio. Un test puede añadir más. Cada una, copiada: al cambiarla, Object.assign no debe
+   * tocar la de ejemplo, que comparten los tests que van después en el mismo proceso.
+   */
+  instalaciones = TABLAS.instalaciones.map(i => ({ ...i as object })) as Record<string, unknown>[]
   /** Las revisiones previstas de todas las instalaciones. Se borran con ella. Un test puede añadir más. */
   revisionesPrevistas = TABLAS.revisiones.map(r => ({ fuente: 'pendiente', verificado: false, ultima: null, ...r as object })) as
     Record<string, unknown>[]
@@ -380,8 +392,10 @@ export class SupabaseFalso {
       recibido_en: new Date().toISOString(),
     }))
     const todos = [...partesDeEjemplo(), ...this.partesViejos, ...llegados] as Record<string, unknown>[]
-    const filtrados = todos.filter(p => ['instalacion_id', 'id'].every(campo => {
+    // Inicio pide además los de una empresa desde el 1 de enero (#125): empresa_id=eq. y fecha=gte.
+    const filtrados = todos.filter(p => ['instalacion_id', 'id', 'empresa_id', 'fecha'].every(campo => {
       const filtro = url.searchParams.get(campo)
+      if (filtro?.startsWith('gte.')) return String(p[campo]) >= filtro.slice(4)
       return filtro === null || filtro === `eq.${p[campo]}`
     }))
     const desde = Number(url.searchParams.get('offset') ?? 0)
@@ -577,8 +591,19 @@ export class SupabaseFalso {
   private async contestarDocumentos(ruta: Route, url: URL) {
     const peticion = ruta.request()
     const filtro = url.searchParams.get('eliminado_en')
+    // Inicio de la consulta pide solo cuántos hay (#125): la librería lo lee de Content-Range.
+    if (peticion.method() === 'HEAD') {
+      const cuantos = this.documentos.filter(d => filtro !== 'is.null' || d.eliminado_en === null).length
+      return ruta.fulfill({
+        status: 200, headers: { ...CORS, 'access-control-expose-headers': 'content-range', 'content-range': `*/${cuantos}` }, body: '',
+      })
+    }
     if (peticion.method() === 'GET') {
-      const filas = this.documentos.filter(d => filtro === 'is.null' ? d.eliminado_en === null : filtro === 'not.is.null' ? d.eliminado_en !== null : true)
+      // Inicio de una empresa pide los que subió su cuenta (#125).
+      const subidoPor = url.searchParams.get('subido_por')?.replace(/^eq\./, '')
+      const filas = this.documentos
+        .filter(d => filtro === 'is.null' ? d.eliminado_en === null : filtro === 'not.is.null' ? d.eliminado_en !== null : true)
+        .filter(d => !subidoPor || d.subido_por === subidoPor)
       // Por tandas, como PostgREST: offset=500&limit=500.
       const desde = Number(url.searchParams.get('offset') ?? 0)
       const cuantas = Number(url.searchParams.get('limit') ?? Infinity)

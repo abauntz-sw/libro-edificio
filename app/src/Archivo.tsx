@@ -33,13 +33,15 @@ function Marca({ c }: { c: Caducidad }) {
  *
  * En el móvil, «Organizar», «Caducados» y la Papelera van en la barra de abajo, y los grupos, en una hoja (#131).
  */
-export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apartados, verPapelera }: {
+export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caducados = false, apartados, verPapelera }: {
   supabase: SupabaseClient
   acceso: Acceso
   /** Un documento que se abre al llegar, por ejemplo desde un aviso de Inicio. */
   inicial?: string
   /** Al llegar, el buscador queda listo para escribir: viene de «Buscar», en Inicio. */
   enfocar?: boolean
+  /** Al llegar, con «Caducados o por caducar» ya elegido: viene de una cifra de Inicio (#125). */
+  caducados?: boolean
   /** Para la administración, los apartados Documentos y Papelera (ver Apartados). */
   apartados?: ReactNode
   /** Para la administración, en la barra de abajo del móvil: ir a la Papelera. */
@@ -50,7 +52,7 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, apart
   const [texto, setTexto] = useState('')
   const [agrupar, setAgrupar] = useState<Agrupar>('instalacion')
   const [grupo, setGrupo] = useState<string | null>(null)
-  const [soloAtencion, setSoloAtencion] = useState(false)
+  const [soloAtencion, setSoloAtencion] = useState(caducados)
   const [mostrar, setMostrar] = useState(DE_UNA_VEZ)
   const ficha = useFicha('documento', { inicial: inicial || null })
   const abierto = ficha.abierta

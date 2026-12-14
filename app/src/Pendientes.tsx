@@ -38,7 +38,8 @@ export function Pendientes({ cola, authId, recuento, corregir, enFormulario }: {
   }
 
   return (
-    <section className="aviso-cola pila" aria-live="polite">
+    // id y tabIndex: las cifras de Inicio de lo que hay en este móvil llevan aquí (#125).
+    <section id="en-este-movil" tabIndex={-1} className="aviso-cola pila" aria-live="polite">
       {pendientes > 0 && (
         <div className="fila" style={{ justifyContent: 'space-between' }}>
           <span>

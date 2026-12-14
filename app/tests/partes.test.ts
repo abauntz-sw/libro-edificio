@@ -150,6 +150,20 @@ describe('bajarFoto', () => {
     expect(pedidas[0].init?.headers).toEqual({ Authorization: 'Bearer jwt-de-ejemplo', apikey: 'sb_publishable_ejemplo' })
   })
 
+  it('se baja también en los navegadores que no tienen AbortSignal.timeout, como Safari 15', async () => {
+    const timeout = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout')!
+    Reflect.deleteProperty(AbortSignal, 'timeout')
+    try {
+      const { traer, pedidas } = responde(() => new Response('jpeg'))
+      const foto = await bajarFoto(conSesion('jwt'), 'f-1', config, traer)
+      expect(await foto.text()).toBe('jpeg')
+      // Sigue llevando la señal que corta la petición si se queda colgada.
+      expect(pedidas[0].init?.signal).toBeInstanceOf(AbortSignal)
+    } finally {
+      Object.defineProperty(AbortSignal, 'timeout', timeout)
+    }
+  })
+
   it('si la función dice que no, da su motivo', async () => {
     const { traer } = responde(() => Response.json({ error: 'No se encuentra esa foto.' }, { status: 404 }))
     await expect(bajarFoto(conSesion('jwt'), 'f-1', config, traer)).rejects.toThrow('No se encuentra esa foto.')

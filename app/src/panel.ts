@@ -142,11 +142,13 @@ export function cifrasDe(datos: Resumen, perfil: Perfil, dia: string, movil: EnE
         destino: 'caducados',
       })
     }
-    if (datos.revisiones) {
+    if (datos.revisiones && datos.revisionesSinFecha !== undefined) {
+      // Sin fecha no se sabe si toca hacerla: no está vencida, pero tampoco al día.
+      const sinFecha = datos.revisionesSinFecha
       cifras.push({
-        clave: 'al-dia', valor: `${Math.max(datos.revisiones - revisionesVencidas, 0)} de ${datos.revisiones}`, nombre: 'Revisiones al día',
-        marca: revisionesVencidas > 0
-          ? { clase: 'crit', texto: `${revisionesVencidas} ${segun(revisionesVencidas, 'vencida', 'vencidas')}` }
+        clave: 'al-dia', valor: `${Math.max(datos.revisiones - revisionesVencidas - sinFecha, 0)} de ${datos.revisiones}`, nombre: 'Revisiones al día',
+        marca: revisionesVencidas > 0 ? { clase: 'crit', texto: `${revisionesVencidas} ${segun(revisionesVencidas, 'vencida', 'vencidas')}` }
+          : sinFecha > 0 ? { clase: 'aviso', texto: `${sinFecha} sin fecha` }
           : { clase: 'ok', texto: 'Al día' },
         destino: 'avisos',
       })

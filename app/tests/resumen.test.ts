@@ -189,6 +189,7 @@ describe('leerResumen', () => {
     expect(r.esperados).toBe(5)
     // La de la caldera y la que no tiene fecha. La del pozo no: no aplica.
     expect(r.revisiones).toBe(2)
+    expect(r.revisionesSinFecha).toBe(1)
     // La administración no lee los documentos ni los partes de nadie en concreto.
     expect(r.documentos).toBeUndefined()
     expect(r.misDocumentos).toBeUndefined()

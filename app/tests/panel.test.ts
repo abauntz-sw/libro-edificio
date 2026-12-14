@@ -22,6 +22,7 @@ const datos = (mas: Partial<Resumen> = {}): Resumen => ({
   instalaciones: ['Caldera'],
   esperados: 22,
   revisiones: 12,
+  revisionesSinFecha: 0,
   ...mas,
 })
 
@@ -79,6 +80,17 @@ describe('cifrasDe', () => {
     expect(Object.keys(c)).toEqual(['en-vigor', 'al-dia', 'completa'])
     expect(c['en-vigor']).toMatchObject({ valor: '95 %', marca: { clase: 'crit', texto: '2 caducados' }, destino: 'caducados' })
     expect(c['al-dia']).toMatchObject({ valor: '11 de 12', marca: { texto: '1 vencida' }, destino: 'avisos' })
+  })
+
+  it('una revisión sin fecha no cuenta como al día, y la marca lo dice', () => {
+    const alDia = (mas: Partial<Resumen>) => porClave(cifrasDe(datos(mas), 'consulta', HOY, sinNada))['al-dia']
+    const sinVencidas = { avisos: [], revisionesSinFecha: 3 }
+    expect(alDia(sinVencidas)).toMatchObject({ valor: '9 de 12', marca: { clase: 'aviso', texto: '3 sin fecha' } })
+    // Con una vencida, la marca es la de lo más urgente, y las que no tienen fecha tampoco cuentan.
+    expect(alDia({ revisionesSinFecha: 3 })).toMatchObject({ valor: '8 de 12', marca: { clase: 'crit', texto: '1 vencida' } })
+    // Al empezar, cuando aún no se ha registrado ningún parte, ninguna está al día.
+    expect(alDia({ avisos: [], revisionesSinFecha: 12 })).toMatchObject({ valor: '0 de 12', marca: { clase: 'aviso', texto: '12 sin fecha' } })
+    expect(alDia({ avisos: [] })).toMatchObject({ valor: '12 de 12', marca: { clase: 'ok', texto: 'Al día' } })
   })
 
   it('lo guardado por una versión anterior, sin lo nuevo, no da cifras a medias', () => {

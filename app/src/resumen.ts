@@ -71,6 +71,8 @@ export interface Resumen {
   esperados?: number
   /** Cuántas revisiones previstas cuentan: las de las instalaciones que aplican. */
   revisiones?: number
+  /** De esas, cuántas no tienen fecha: no se ha registrado aún su primer parte, o su periodicidad está por definir. */
+  revisionesSinFecha?: number
   /** Solo la consulta: cuántos documentos hay en el Archivo, sin los de la papelera. */
   documentos?: number
   /** Solo una empresa: cuándo caducan los documentos que subió su cuenta. */
@@ -189,6 +191,7 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
       .filter(i => i.estado === 'activa' || i.estado === 'por-confirmar')
       .reduce((total, i) => total + (pide.get(i.tipo_id) ?? 0), 0),
     revisiones: aplican.length,
+    revisionesSinFecha: aplican.filter(r => r.proxima === null).length,
     documentos: documentos ? cuantasDe(documentos, 'los documentos') : undefined,
     misDocumentos: misDocumentos
       ? filasDe<{ caduca: string | null }>(misDocumentos, 'tus documentos').flatMap(d => d.caduca ? [d.caduca] : [])

@@ -78,6 +78,7 @@ Sin red se ve lo de la última vez, con el aviso «Sin conexión». Si hay red p
 
 - **Los días son los de su lista.** Los documentos que caducan pronto, a 90 días, como «Caducados» del Archivo (`DIAS_AVISO`). Las revisiones, a 30, como los avisos (`DIAS_AVISO_INICIO`).
 - **Documentación completa** es la parte de lo que pide la plantilla que ya está: los documentos que pide cada tipo de instalación (`plantilla_documentos`) en las instalaciones activas o por confirmar, menos los que faltan. Se redondea hacia abajo: con algo pendiente, nunca dice «100 %».
+- **Revisiones al día** son las que tienen fecha y no están vencidas. Una sin fecha, porque aún no se ha registrado su primer parte o su periodicidad está por definir, no cuenta como al día, y la marca lo dice: «3 sin fecha». Si hay alguna vencida, la marca dice cuántas vencidas.
 - **Los partes de este móvil** solo los sabe el móvil: la cola guarda los que esperan la red y los rechazados. Si no hay ninguno, la cifra no se toca, porque no hay nada que ver.
 - **Documentos tuyos** son los que subió la cuenta de la empresa (`subido_por`). Una empresa no puede leer las otras cuentas de su empresa, así que no cuenta lo que subieron ellas.
 - Cada cifra lleva una marca escrita, «Urgente», «Pronto» o «Ninguno», para que no dependa solo del color.

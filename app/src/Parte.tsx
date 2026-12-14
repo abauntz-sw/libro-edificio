@@ -429,14 +429,15 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
             <button className="btn prim grande" onClick={enviar} disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar parte'}</button>
           )}
 
-          {/* «Certificado» se queda marcado mientras el parte lleva uno. Al pulsarlo otra vez, se quita. */}
+          {/* «Certificado» se queda marcado mientras el parte lleva uno. Al pulsarlo otra vez, se elige otro.
+              Se quita solo con «Quitar», junto a su nombre: así no se pierde sin querer. */}
           <Acciones>
             <AccionArchivo icono="foto" nombre="Foto" accept="image/*" multiple alElegir={elegirFotos}
               disabled={enviando || fotos.length + preparando >= MAX_FOTOS} />
-            {adjunta && (cert
-              ? <Accion icono="certificado" nombre="Certificado" pulsado disabled={enviando} onClick={() => setCert(null)} />
-              : <AccionArchivo icono="certificado" nombre="Certificado" accept="application/pdf,.pdf" disabled={enviando}
-                alElegir={elegirCertificado} />)}
+            {adjunta && (
+              <AccionArchivo icono="certificado" nombre="Certificado" accept="application/pdf,.pdf" marcado={cert !== null}
+                disabled={enviando} alElegir={elegirCertificado} />
+            )}
             <Accion icono="enviar" nombre={enviando ? 'Enviando…' : 'Enviar parte'} principal disabled={enviando} onClick={enviar} />
           </Acciones>
         </>

@@ -53,6 +53,18 @@ type Carga =
   | { paso: 'sin-acceso' }
   | { paso: 'error'; mensaje: string }
 
+/** Cómo se llega al Archivo desde otra pantalla. Vacío, como siempre: desde el menú o con «atrás». */
+interface AlArchivo {
+  /** Con la ficha de este documento abierta: desde un aviso de Inicio. */
+  documento?: string
+  /** Con el buscador listo para escribir: «Buscar», en la barra de abajo de Inicio. */
+  buscar?: boolean
+  /** Con «Caducados o por caducar» ya elegido: desde una cifra de Inicio (#125). */
+  caducados?: boolean
+  /** Organizado por tipo: al acabar de subir documentos (#137). */
+  porTipo?: boolean
+}
+
 /**
  * Lo que se ve tras iniciar sesión: el menú (ver Menu.tsx) y la pantalla elegida.
  * En Inicio, lo que necesita atención (ver Resumen.tsx).
@@ -63,14 +75,9 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   // Un QR de instalación abre directamente el formulario de parte con esa instalación (tarea 2.2).
   const [delQR, setDelQR] = useState(() => instalacionDelEnlace(window.location.search))
   const [pantalla, setPantalla] = useState<Pantalla>(delQR ? 'parte' : 'inicio')
-  // Un aviso de un documento abre el Archivo con su ficha.
-  const [documentoInicial, setDocumentoInicial] = useState('')
+  const [alArchivo, setAlArchivo] = useState<AlArchivo>({})
   // Un parte de los últimos de Inicio abre la pantalla Partes con su ficha.
   const [parteInicial, setParteInicial] = useState('')
-  // «Buscar», en la barra de abajo de Inicio, abre el Archivo con el buscador listo para escribir.
-  const [buscarAlEntrar, setBuscarAlEntrar] = useState(false)
-  // Al llegar al Archivo desde una cifra de Inicio (#125): con «Caducados o por caducar» ya elegido.
-  const [caducadosAlEntrar, setCaducadosAlEntrar] = useState(false)
   // «Corregir», en un parte rechazado, lo abre en el formulario (#97). `vezParte` es la clave del formulario:
   // al cambiar, se vuelve a montar desde cero, aunque ya estuviera abierto.
   const [correccion, setCorreccion] = useState<Pendiente | null>(null)
@@ -140,10 +147,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
       confirmarSalida.current = null
       enEntrada.current = entrada.n
       setDelQR('')
-      setDocumentoInicial('')
+      setAlArchivo({})
       setParteInicial('')
-      setBuscarAlEntrar(false)
-      setCaducadosAlEntrar(false)
       setCorreccion(null)
       setMenuAbierto(false)
       setPantalla(entrada.pantalla)
@@ -192,26 +197,9 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     if (pantalla !== 'parte') ir('parte')
   }
 
-  function abrirDocumento(id: string) {
-    setDocumentoInicial(id)
-    setBuscarAlEntrar(false)
-    setCaducadosAlEntrar(false)
-    ir('archivo')
-  }
-
-  /** «Buscar», en la barra de abajo de Inicio: el Archivo, con el buscador listo para escribir. */
-  function buscar() {
-    setDocumentoInicial('')
-    setBuscarAlEntrar(true)
-    setCaducadosAlEntrar(false)
-    ir('archivo')
-  }
-
-  /** Una cifra de Inicio de documentos caducados o por caducar: el Archivo, con ese filtro (#125). */
-  function verCaducados() {
-    setDocumentoInicial('')
-    setBuscarAlEntrar(false)
-    setCaducadosAlEntrar(true)
+  /** Abre el Archivo desde otra pantalla: con un documento, para buscar, o ya filtrado u organizado. */
+  function irAlArchivo(como: AlArchivo) {
+    setAlArchivo(como)
     ir('archivo')
   }
 
@@ -234,10 +222,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     // Una entrada sin `n`, de antes de este cambio: se cambia por Inicio.
     window.history.replaceState({ pantalla: 'inicio', n: 0 }, '')
     setDelQR('')
-    setDocumentoInicial('')
+    setAlArchivo({})
     setParteInicial('')
-    setBuscarAlEntrar(false)
-    setCaducadosAlEntrar(false)
     setCorreccion(null)
     setPantalla('inicio')
   }
@@ -249,10 +235,8 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
     const pregunta = confirmarSalida.current
     if (pregunta && !confirm(pregunta)) return
     confirmarSalida.current = null
-    setDocumentoInicial('')
+    setAlArchivo({})
     setParteInicial('')
-    setBuscarAlEntrar(false)
-    setCaducadosAlEntrar(false)
     setCorreccion(null)
     if (p === 'inicio') volverAInicio()
     else if (p === 'parte') registrarEn('')
@@ -262,9 +246,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
   /** Los apartados del Archivo, Documentos y Papelera: se cambia de uno a otro sin apuntar otra entrada. */
   function cambiarApartado(p: 'archivo' | 'papelera') {
     window.history.replaceState({ pantalla: p, n: enEntrada.current }, '')
-    setDocumentoInicial('')
-    setBuscarAlEntrar(false)
-    setCaducadosAlEntrar(false)
+    setAlArchivo({})
     setPantalla(p)
   }
 
@@ -400,18 +382,19 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
               <h1>Inicio</h1>
               {botonGrande && <button className="btn prim grande" onClick={() => registrarEn('')}>Registrar parte</button>}
               <Acciones>
-                <Accion icono="buscar" nombre="Buscar" onClick={buscar} />
+                <Accion icono="buscar" nombre="Buscar" onClick={() => irAlArchivo({ buscar: true })} />
                 {registra && <Accion icono="anadir" nombre="Registrar parte" principal onClick={() => registrarEn('')} />}
               </Acciones>
               <Resumen supabase={supabase} authId={authId} acceso={carga.acceso} accesoDeMemoria={carga.deMemoria}
-                actualizar={recuento.pendientes} abrirDocumento={abrirDocumento} registrarEn={registrarEn}
-                verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} verCaducados={verCaducados}
+                actualizar={recuento.pendientes} abrirDocumento={documento => irAlArchivo({ documento })} registrarEn={registrarEn}
+                verHuecos={() => ir('huecos')} abrirParte={abrirParte} verPartes={() => ir('partes')} verCaducados={() => irAlArchivo({ caducados: true })}
                 movil={{ pendientes: recuento.pendientes, rechazados: recuento.rechazados.length }} />
             </>
           )}
 
           {pantalla === 'archivo' && (
-            <Archivo supabase={supabase} acceso={carga.acceso} inicial={documentoInicial} enfocar={buscarAlEntrar} caducados={caducadosAlEntrar}
+            <Archivo supabase={supabase} acceso={carga.acceso} inicial={alArchivo.documento} enfocar={alArchivo.buscar}
+              caducados={alArchivo.caducados} porTipo={alArchivo.porTipo}
               apartados={apartados('archivo')} verPapelera={perfil === 'admin' ? () => cambiarApartado('papelera') : undefined} />
           )}
 

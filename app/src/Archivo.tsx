@@ -33,7 +33,7 @@ function Marca({ c }: { c: Caducidad }) {
  *
  * En el móvil, «Organizar», «Caducados» y la Papelera van en la barra de abajo, y los grupos, en una hoja (#131).
  */
-export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caducados = false, apartados, verPapelera }: {
+export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caducados = false, porTipo = false, apartados, verPapelera }: {
   supabase: SupabaseClient
   acceso: Acceso
   /** Un documento que se abre al llegar, por ejemplo desde un aviso de Inicio. */
@@ -42,6 +42,8 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
   enfocar?: boolean
   /** Al llegar, con «Caducados o por caducar» ya elegido: viene de una cifra de Inicio (#125). */
   caducados?: boolean
+  /** Al llegar, organizado por tipo: viene de Subir (#137). En el móvil los grupos están en la hoja «Organizar», y llega abierta. */
+  porTipo?: boolean
   /** Para la administración, los apartados Documentos y Papelera (ver Apartados). */
   apartados?: ReactNode
   /** Para la administración, en la barra de abajo del móvil: ir a la Papelera. */
@@ -50,7 +52,7 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
   const [intento, setIntento] = useState(0)
   const [texto, setTexto] = useState('')
-  const [agrupar, setAgrupar] = useState<Agrupar>('instalacion')
+  const [agrupar, setAgrupar] = useState<Agrupar>(porTipo ? 'tipo' : 'instalacion')
   const [grupo, setGrupo] = useState<string | null>(null)
   const [soloAtencion, setSoloAtencion] = useState(caducados)
   const [mostrar, setMostrar] = useState(DE_UNA_VEZ)
@@ -62,7 +64,7 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
   const esEmpresa = acceso.perfil === 'empresa'
   const conBarra = useConBarra()
   // En el móvil, la hoja con los grupos.
-  const [organizando, setOrganizando] = useState(false)
+  const [organizando, setOrganizando] = useState(porTipo && conBarra)
 
   // Antes de pintar, para que el móvil saque el teclado: lo hace si el foco llega en la misma pulsación.
   const enfocarAlLlegar = useRef(enfocar)

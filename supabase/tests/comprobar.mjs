@@ -250,6 +250,15 @@ await como('guarda', async () => ok(!await falla(() => parteSimple(extintores, '
   ok(cargado, 'un parte histórico de empresa, cargado sin usuario, no necesita técnico')
 }
 await como('guarda', async () => ok(await falla(() => parteSimple(extintores, 'preventivo')), 'guarda no registra preventivos'))
+// «Elemento nuevo» (#150): lo que se instala. Lo registran la administración y las empresas.
+await como('calor', async () => {
+  ok(!await falla(() => parteConTecnico(calefaccion, 'elemento-nuevo')), 'empresa registra un elemento nuevo en su instalación')
+  ok(await falla(() => parteSimple(calefaccion, 'elemento-nuevo')), 'también con técnico: sin él, no')
+})
+await como('admin', async () => ok(!await falla(() => parteSimple(extintores, 'elemento-nuevo')), 'la administración registra un elemento nuevo'))
+await como('guarda', async () => ok(await falla(() => parteSimple(extintores, 'elemento-nuevo')), 'guarda no registra elementos nuevos'))
+await como('consulta', async () => ok(await falla(() => parteSimple(extintores, 'elemento-nuevo')), 'consulta tampoco'))
+await como('admin', async () => ok(await falla(() => parteSimple(extintores, 'elemento')), 'un tipo que no está en la lista no entra, ni de la administración'))
 await como('guarda', async () => {
   await parteSimple(extintores, 'comprobacion', hoy, revGuarda)
 })
@@ -705,6 +714,19 @@ await comoServicio(async () => {
   ok(inst.includes(';"Llave en la caja; la ""pequeña"""\r\n'), 'un texto con punto y coma o comillas va entre comillas')
   ok(inst.includes(`;"'=HIPERVINCULO(""x"")";`), 'un texto que empieza por = lleva un apóstrofo delante, para que Excel no lo tome por fórmula')
 })
+{
+  // El tipo de un parte sale en minúsculas, y «elemento nuevo», sin guion (#150). El parte se guarda sin usuario, y se exporta con la clave de servicio.
+  await db.exec('begin')
+  try {
+    await db.query(`insert into public.partes (edificio_id, instalacion_id, fecha, tipo, autor_rol, descripcion)
+      values ($1, $2, $3, 'elemento-nuevo', 'tecnico', 'Batería nueva')`, [edificio, calefaccion, hoy])
+    await db.exec('set local role service_role')
+    const tipos = lineas((await exportar())['indice/partes.csv']).slice(1).map(l => l.split(';')[2])
+    ok(tipos.filter(t => t === 'elemento nuevo').length === 1, 'un elemento nuevo sale con su nombre en partes.csv')
+    ok(tipos.filter(t => ['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'comprobacion'].includes(t)).length === 20, 'y los demás tipos salen como antes')
+  } catch (e) { ok(false, `un elemento nuevo sale con su nombre en partes.csv: ${e.message}`) }
+  await db.exec('rollback')
+}
 
 console.log('\nFotos de los partes')
 // Va al final porque guarda un parte: antes cambiaría los recuentos de la exportación.

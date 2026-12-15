@@ -131,8 +131,8 @@ Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la a
    - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
    - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.
    - Si la revisión ya consta hecha después de la fecha del parte, la pantalla lo dice: un parte de antes no la mueve, porque una revisión no va hacia atrás.
-4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
-5. **Una frase**.
+4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección, urgencia o elemento nuevo; la administración, todos.
+5. **Una frase**. Con «Elemento nuevo», para lo que se instala (#150), pide la marca, el modelo, el número de serie y una foto de la placa de características. No es obligatorio. El parte queda como registro: no da de alta una instalación.
 6. **Técnico, horas y materiales**, plegados para que el formulario siga siendo corto: se abren al tocarlos. Las horas admiten coma («1,5»), y los materiales van uno por línea.
    - **Las empresas tienen el técnico a la vista, y es obligatorio.** Comparten código de acceso, y sin el nombre no se sabe quién hizo el parte. La base de datos tampoco lo admite sin técnico, pero solo a quien entra como empresa: los partes históricos, que se cargan sin usuario, no lo necesitan.
 7. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.

@@ -16,9 +16,9 @@ import type { Perfil } from './acceso.ts'
 import { clasificar, type Resultado } from './cola.ts'
 import { comprobarArchivo } from './subida.ts'
 
-export type TipoParte = 'preventivo' | 'correctivo' | 'inspeccion' | 'urgencia' | 'comprobacion' | 'incidencia'
+export type TipoParte = 'preventivo' | 'correctivo' | 'inspeccion' | 'urgencia' | 'comprobacion' | 'incidencia' | 'elemento-nuevo'
 
-/** Los nombres que ve la persona, los mismos que en el prototipo. */
+/** Los nombres que ve la persona, los mismos que en el prototipo. «Elemento nuevo», lo que se instala, es del #150. */
 export const NOMBRE_TIPO: Record<TipoParte, string> = {
   preventivo: 'Preventivo',
   correctivo: 'Reparación',
@@ -26,14 +26,15 @@ export const NOMBRE_TIPO: Record<TipoParte, string> = {
   urgencia: 'Urgencia',
   comprobacion: 'Comprobación',
   incidencia: 'Incidencia',
+  'elemento-nuevo': 'Elemento nuevo',
 }
 
 /** Qué tipos puede registrar cada perfil. Es la misma regla que `puedo_registrar_parte` en la base de datos. */
 export function tiposDe(perfil: Perfil): TipoParte[] {
   switch (perfil) {
-    case 'admin': return ['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'comprobacion', 'incidencia']
+    case 'admin': return ['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'comprobacion', 'incidencia', 'elemento-nuevo']
     case 'guarda': return ['comprobacion', 'incidencia']
-    case 'empresa': return ['preventivo', 'correctivo', 'inspeccion', 'urgencia']
+    case 'empresa': return ['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'elemento-nuevo']
     case 'consulta': return []
   }
 }

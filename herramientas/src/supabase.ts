@@ -3,6 +3,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Catalogo, Documento } from './comprobar.ts'
+import type { TipoDocumento } from './tipos.ts'
 
 export function conectar(url: string, clavePublica: string): SupabaseClient {
   // La sesión vive solo mientras dura la orden. No se guarda en disco.
@@ -44,7 +45,9 @@ export async function cargarCatalogo(cliente: SupabaseClient): Promise<Catalogo 
   const edificioId: string = yo.edificio_id
 
   const [edificio] = filas(await cliente.from('edificios').select('repositorio').eq('id', edificioId), 'el edificio')
-  const tipos = filas(await cliente.from('tipos_documento').select('id'), 'los tipos de documento')
+  // En el orden de tipo_documento_para: si hay dos con el mismo nombre, vale el de serie.
+  const tipos = filas<TipoDocumento>(
+    await cliente.from('tipos_documento').select('id, nombre').order('edificio_id', { nullsFirst: true }).order('id'), 'los tipos de documento')
   const instalaciones = filas(
     await cliente.from('instalaciones').select('id, nombre, tipo_id').eq('edificio_id', edificioId), 'las instalaciones')
 
@@ -59,7 +62,14 @@ export async function cargarCatalogo(cliente: SupabaseClient): Promise<Catalogo 
     if (tanda.length < TANDA) break
   }
 
-  return { edificioId, repositorio: edificio?.repositorio ?? '', tipos: tipos.map(t => t.id), instalaciones, huellas }
+  return { edificioId, repositorio: edificio?.repositorio ?? '', tipos, instalaciones, huellas }
+}
+
+/** Crea un tipo de documento para el edificio y devuelve el que queda. Si alguien lo ha creado mientras tanto, es ese. */
+export async function crearTipo(cliente: SupabaseClient, nombre: string): Promise<TipoDocumento> {
+  const { data, error } = await cliente.rpc('tipo_documento_para', { p_nombre: nombre })
+  if (error) throw new Error(`No se ha subido ningún documento: no se pudo crear el tipo «${nombre}». ${error.message}`)
+  return { id: data, nombre }
 }
 
 /** Crea la ficha de un documento con `registrar_documento`. Repetirlo con el mismo identificador no duplica nada. */

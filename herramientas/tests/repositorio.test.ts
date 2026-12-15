@@ -50,7 +50,7 @@ async function preparar(archivos: Record<string, string>): Promise<Documento[]> 
       incluir: 'si', tipo: 'informe', titulo: `Informe ${ruta}`, fecha: '2025-06-01', emisor: '', instalaciones: '', caduca: '',
     })
   }
-  const catalogo = { edificioId: 'bf8db03c-259a-54f2-8933-e6850777d963', tipos: ['informe'], instalaciones: [], huellas: new Set<string>() }
+  const catalogo = { edificioId: 'bf8db03c-259a-54f2-8933-e6850777d963', tipos: [{ id: 'informe', nombre: 'Informe' }], instalaciones: [], huellas: new Set<string>() }
   return comprobarListado(filas, catalogo).documentos
 }
 

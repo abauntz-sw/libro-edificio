@@ -29,7 +29,8 @@ test('añade un tipo, lo renombra y, como no tiene documentos, lo borra', async 
   await expect(page.getByRole('status')).toHaveText('Añadido: Registro de legionela.')
   await expect(tipo(page, 'Registro de legionela')).toContainText('Sin documentos')
   const nuevo = () => supabase.tiposDocumento.find(t => t.edificio_id === 'e1')
-  expect(nuevo()).toMatchObject({ nombre: 'Registro de legionela' })
+  // Con un identificador legible: es el que va en el nombre de sus archivos (#137).
+  expect(nuevo()).toMatchObject({ id: 'registro-de-legionela', nombre: 'Registro de legionela' })
 
   await fila(page, 'Registro de legionela').click()
   await page.getByLabel('Nombre del tipo').fill('Registro de legionela y ACS')

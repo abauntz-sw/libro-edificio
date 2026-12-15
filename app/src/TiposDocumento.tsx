@@ -4,9 +4,9 @@ import { Anadir } from './Acciones.tsx'
 import { mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
 import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
-import { borrar, type Datos, enUso, faltaEnNombre, guardar, leerTipos, resumen, type TipoDocumento } from './tipos-documento.ts'
+import { borrar, crearTipo, enUso, faltaEnNombre, leerTipos, renombrar, resumen, type TipoDocumento } from './tipos-documento.ts'
 
-type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
+type Carga = { paso: 'cargando' } | { paso: 'listo'; tipos: TipoDocumento[] } | { paso: 'error'; mensaje: string }
 
 /**
  * Configuración › Tipos de documento: los que se eligen al subir un archivo. Solo la ve la administración.
@@ -20,22 +20,22 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
   useEffect(() => {
     let vigente = true
     leerTipos(supabase).then(
-      datos => vigente && setCarga({ paso: 'listo', datos }),
+      tipos => vigente && setCarga({ paso: 'listo', tipos }),
       (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
   }, [supabase, intento])
 
-  const datos = carga.paso === 'listo' ? carga.datos : null
+  const tipos = carga.paso === 'listo' ? carga.tipos : null
   const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
 
   /** La ficha de un tipo propio: su nombre y, si no tiene documentos, borrarlo. */
-  function fichaDe(datos: Datos, t: TipoDocumento) {
+  function fichaDe(tipos: TipoDocumento[], t: TipoDocumento) {
     const uso = enUso(t)
     return (
       <div className="ficha">
-        <Formulario tipo={t} tipos={datos.tipos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
-          alGuardar={nombre => ficha.hacer(() => guardar(supabase, datos.edificio, nombre, t.id), `Guardado: ${nombre.trim()}.`, { fila: t.id })} />
+        <Formulario tipo={t} tipos={tipos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+          alGuardar={nombre => ficha.hacer(() => renombrar(supabase, t.id, nombre), `Guardado: ${nombre.trim()}.`, { fila: t.id })} />
         {error}
         {uso
           ? <p className="suave peq">{uso} Mientras tenga documentos, no se puede borrar.</p>
@@ -43,7 +43,7 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
             <div>
               <button className="btn peligro" disabled={ficha.ocupado}
                 onClick={() => confirm(`¿Borrar el tipo «${t.nombre}»?`)
-                  && ficha.hacer(() => borrar(supabase, t.id), `Borrado: ${t.nombre}.`, enSuSitio(datos.tipos.map(x => x.id), t.id))}>
+                  && ficha.hacer(() => borrar(supabase, t.id), `Borrado: ${t.nombre}.`, enSuSitio(tipos.map(x => x.id), t.id))}>
                 Borrar
               </button>
             </div>
@@ -63,7 +63,7 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
         </>
       )}
 
-      {datos && (
+      {tipos && (
         <>
           <p className="suave">
             Las clases de documento que se eligen al subir un archivo. Las de serie sirven para cualquier edificio y se pueden añadir otras.
@@ -74,17 +74,17 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
           {/* Lo nuevo aún no tiene fila: su ficha va arriba de la lista. */}
           {ficha.abierta === NUEVA && (
             <div className="ficha">
-              <Formulario tipo={null} tipos={datos.tipos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
-                alGuardar={nombre => ficha.hacer(() => guardar(supabase, datos.edificio, nombre), `Añadido: ${nombre.trim()}.`)} />
+              <Formulario tipo={null} tipos={tipos} ocupado={ficha.ocupado} avisar={ficha.cambiado} alCancelar={ficha.cerrar}
+                alGuardar={nombre => ficha.hacer(() => crearTipo(supabase, nombre), `Añadido: ${nombre.trim()}.`)} />
               {error}
             </div>
           )}
           <ul className="lista" aria-label="Tipos de documento">
-            {datos.tipos.map(t => (
+            {tipos.map(t => (
               <Fila key={t.id} id={ficha.idFila(t.id)} abierta={ficha.abierta === t.id} hecho={ficha.hechoEn(t.id)}
                 alternar={t.deSerie ? undefined : () => ficha.abrir(t.id)}
                 lado={t.deSerie && <span className="chip">De serie</span>}
-                ficha={ficha.abierta === t.id && fichaDe(datos, t)}>
+                ficha={ficha.abierta === t.id && fichaDe(tipos, t)}>
                 <b>{t.nombre}</b>
                 <span className="suave peq">{resumen(t)}</span>
               </Fila>

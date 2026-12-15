@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { limpiar } from '../../supabase/functions/_compartido/nombres.ts'
+import { HaCambiado } from './fichas.ts'
 import { cuenta } from './instalaciones.ts'
 
 export interface TipoDocumento {
@@ -66,7 +67,7 @@ export async function crearTipo(supabase: SupabaseClient, nombre: string): Promi
 export async function renombrar(supabase: SupabaseClient, id: string, nombre: string): Promise<void> {
   const { error, count } = await supabase.from('tipos_documento').update({ nombre: nombre.trim() }, { count: 'exact' }).eq('id', id)
   // 23505: otro tipo propio con ese nombre. Puede que lo haya añadido alguien después de abrir la lista.
-  if (error?.code === '23505') throw new Error('Ya hay un tipo con ese nombre. Vuelve a la lista para verlo.')
+  if (error?.code === '23505') throw new HaCambiado('Ya hay un tipo con ese nombre. Elige otro.')
   if (error) throw new Error(`No se ha podido guardar: ${error.message}`)
   if (count === 0) throw new Error('No se ha podido guardar: no tienes permiso, o ya no está.')
 }
@@ -75,7 +76,7 @@ export async function renombrar(supabase: SupabaseClient, id: string, nombre: st
 export async function borrar(supabase: SupabaseClient, id: string): Promise<void> {
   const { error, count } = await supabase.from('tipos_documento').delete({ count: 'exact' }).eq('id', id)
   // 23503: tiene documentos. Puede que se haya subido uno después de abrir la lista.
-  if (error?.code === '23503') throw new Error('Tiene documentos, así que no se puede borrar. Vuelve a la lista para ver cuántos.')
+  if (error?.code === '23503') throw new HaCambiado('Tiene documentos, así que no se puede borrar.')
   if (error) throw new Error(`No se ha podido borrar: ${error.message}`)
   if (count === 0) throw new Error('No se ha podido borrar: no tienes permiso, o ya no está.')
 }

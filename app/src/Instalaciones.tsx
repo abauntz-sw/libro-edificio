@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Anadir } from './Acciones.tsx'
 import { mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha, useLectura, useQuitarSiNoEsta } from './Fila.tsx'
 import {
   borradorDe, type Borrador, borrar, cuenta, type Datos, EMPRESA_NUEVA, enlaceQR, type Estado, faltaEnAno, guardar,
   type Instalacion, leerInstalaciones, NOMBRE_ESTADO, porTipo,
@@ -20,17 +20,17 @@ const MARCA: Record<Estado, string> = { activa: 'ok', 'por-confirmar': 'aviso', 
  */
 export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
-  const [intento, setIntento] = useState(0)
-  const ficha = useFicha('instalacion', { alHacer: () => setIntento(n => n + 1) })
+  const { lectura, releer } = useLectura()
+  const ficha = useFicha('instalacion', { alHacer: releer })
 
   useEffect(() => {
     let vigente = true
     leerInstalaciones(supabase).then(
       datos => vigente && setCarga({ paso: 'listo', datos }),
-      (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
+      (e: Error) => vigente && !lectura.trasFallo && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
-  }, [supabase, intento])
+  }, [supabase, lectura])
 
   const datos = carga.paso === 'listo' ? carga.datos : null
   const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
@@ -47,7 +47,7 @@ export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
         {error}
         {/* Al cambiar sus revisiones, se vuelve a leer la lista, para que la fila cuente las que tiene ahora. */}
         <Revisiones supabase={supabase} edificio={datos.edificio} instalacion={i} avisar={ficha.cambiado}
-          alCambiar={() => setIntento(n => n + 1)} />
+          alCambiar={() => releer()} />
         <div className="pila">
           <p className="peq">
             Enlace para su código QR: <span className="nombre">{enlaceQR(i.id)}</span>
@@ -83,7 +83,7 @@ export function Instalaciones({ supabase }: { supabase: SupabaseClient }) {
       {carga.paso === 'error' && (
         <>
           <p className="error" role="alert">{carga.mensaje}</p>
-          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); setIntento(n => n + 1) }}>Reintentar</button></div>
+          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); releer() }}>Reintentar</button></div>
         </>
       )}
 
@@ -146,6 +146,7 @@ function Formulario({ instalacion, datos, ocupado, avisar, alGuardar, alCancelar
   const [b, setB] = useState(() => borradorDe(instalacion ?? undefined))
   useCambios(b, avisar)
   const cambiar = (cambios: Partial<Borrador>) => setB(previo => ({ ...previo, ...cambios }))
+  useQuitarSiNoEsta(datos.empresas, b.empresa, () => cambiar({ empresa: '' }))
   const cambiarEmpresa = (cambios: Partial<Borrador['empresaNueva']>) =>
     setB(previo => ({ ...previo, empresaNueva: { ...previo.empresaNueva, ...cambios } }))
   // Una nueva se abre arriba, lejos de «Añadir» si está en la barra de abajo: el foco pasa a su título.

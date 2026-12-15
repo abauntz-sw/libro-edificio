@@ -5,6 +5,7 @@
 // para entrar. Aquí se cuenta lo que tiene para no ofrecer un botón que va a fallar.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { HaCambiado } from './fichas.ts'
 import { cuenta } from './instalaciones.ts'
 
 export type Tipo = 'empresa' | 'persona'
@@ -125,7 +126,7 @@ export async function guardar(supabase: SupabaseClient, edificio: string, b: Bor
 export async function borrar(supabase: SupabaseClient, id: string): Promise<void> {
   const { error, count } = await supabase.from('contactos').delete({ count: 'exact' }).eq('id', id)
   // 23503: algo lo usa. Puede que se haya empezado a usar después de abrir la lista.
-  if (error?.code === '23503') throw new Error('Está en uso, así que no se puede borrar. Vuelve a la lista para ver dónde.')
+  if (error?.code === '23503') throw new HaCambiado('Está en uso, así que no se puede borrar.')
   if (error) throw new Error(`No se ha podido borrar: ${error.message}`)
   if (count === 0) throw new Error('No se ha podido borrar: no tienes permiso, o ya no está.')
 }

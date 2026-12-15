@@ -88,6 +88,42 @@ test('sin próxima fecha no se guarda, y para confirmarla pide la fuente', async
   })
 })
 
+test('si el responsable elegido ya no existe, lo dice, deja de salir y se puede guardar con lo escrito (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.contactos.push({ id: 'c-nueva', nombre: 'Pinturas Ficticias SL', tipo: 'empresa', rol: 'otro' })
+  await supabase.instalar(context)
+  await abrirFicha(page, 'Calefacción y agua caliente')
+  await page.getByRole('button', { name: 'Añadir revisión' }).click()
+  await page.getByLabel('Qué se revisa').fill('Mantenimiento de la caldera')
+  await page.getByLabel('Próxima', { exact: true }).fill('2027-01-31')
+  const responsable = page.locator('select[name=responsable]')
+  await responsable.selectOption('Pinturas Ficticias SL')
+  // Mientras tanto, otra persona borra ese contacto.
+  supabase.contactos = supabase.contactos.filter(c => c.id !== 'c-nueva')
+  await page.getByRole('button', { name: 'Añadir revisión' }).click()
+  await expect(page.getByRole('alert')).toHaveText('El responsable elegido ya no existe. Elige otro, o déjala sin responsable.')
+  await expect(responsable.getByRole('option', { name: 'Pinturas Ficticias SL' })).toHaveCount(0)
+  await expect(responsable).toHaveValue('')
+  await expect(page.getByLabel('Qué se revisa')).toHaveValue('Mantenimiento de la caldera')
+
+  await page.getByRole('button', { name: 'Añadir revisión' }).click()
+  await expect(page.getByRole('status')).toHaveText('Añadida: Mantenimiento de la caldera.')
+  await expect(revisiones(page, 'Calefacción y agua caliente')).toContainText('Sin responsable · Próxima: 31 ene 2027')
+})
+
+test('si otra persona ha borrado la instalación, al añadirle una revisión se dice (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  await abrirFicha(page, 'Calefacción y agua caliente')
+  await page.getByRole('button', { name: 'Añadir revisión' }).click()
+  await page.getByLabel('Qué se revisa').fill('Mantenimiento de la caldera')
+  await page.getByLabel('Próxima', { exact: true }).fill('2027-01-31')
+  supabase.instalaciones = supabase.instalaciones.filter(i => i.id !== 'i-calor')
+  await page.getByRole('button', { name: 'Añadir revisión' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Esta instalación ya no existe. Vuelve a cargar la pantalla para ver las que hay.')
+  await expect(page.getByLabel('Qué se revisa')).toHaveValue('Mantenimiento de la caldera')
+})
+
 test('al borrar una revisión, sus partes se quedan sin el enlace a ella', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   supabase.partes.set('p-extintores', { id: 'p-extintores', instalacion_id: 'i-incendios', revision_id: 'r-extintores' })

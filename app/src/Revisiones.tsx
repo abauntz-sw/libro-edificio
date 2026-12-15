@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import { fechaCorta, mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha, useLectura, useQuitarSiNoEsta } from './Fila.tsx'
 import { hoyLocal } from './parte.ts'
 import {
   borradorDe, type Borrador, borrar, type Campo, type Contacto, faltaEnRevision, guardar, leerRevisiones,
@@ -25,11 +25,11 @@ export function Revisiones({ supabase, edificio, instalacion, avisar, alCambiar 
   alCambiar: () => void
 }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
-  const [intento, setIntento] = useState(0)
+  const { lectura, releer } = useLectura()
   const ficha = useFicha('revision', {
-    alHacer: () => {
-      setIntento(n => n + 1)
-      alCambiar()
+    alHacer: trasFallo => {
+      releer(trasFallo)
+      if (!trasFallo) alCambiar()
     },
     arriba: avisar,
   })
@@ -38,10 +38,10 @@ export function Revisiones({ supabase, edificio, instalacion, avisar, alCambiar 
     let vigente = true
     leerRevisiones(supabase, instalacion.id).then(
       datos => vigente && setCarga({ paso: 'listo', ...datos }),
-      (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
+      (e: Error) => vigente && !lectura.trasFallo && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
-  }, [supabase, instalacion.id, intento])
+  }, [supabase, instalacion.id, lectura])
 
   const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
 
@@ -57,7 +57,7 @@ export function Revisiones({ supabase, edificio, instalacion, avisar, alCambiar 
       {carga.paso === 'error' && (
         <>
           <p className="error" role="alert">{carga.mensaje}</p>
-          <div><button className="btn" onClick={() => { setCarga({ paso: 'cargando' }); setIntento(n => n + 1) }}>Reintentar</button></div>
+          <div><button className="btn" onClick={() => { setCarga({ paso: 'cargando' }); releer() }}>Reintentar</button></div>
         </>
       )}
 
@@ -125,6 +125,7 @@ function Formulario({ revision, contactos, ocupado, avisar, alGuardar, alCancela
 }) {
   const [b, setB] = useState(() => borradorDe(revision ?? undefined))
   useCambios(b, avisar)
+  useQuitarSiNoEsta(contactos, b.responsable, () => setB(previo => ({ ...previo, responsable: '' })))
   // Una nueva se abre donde estaba «Añadir revisión», que ya no está: el foco pasa a su título.
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), [])

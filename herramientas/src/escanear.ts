@@ -11,6 +11,7 @@ import { destinoEnElLibro, estaEnElLibro } from './en-el-libro.ts'
 import { COLUMNAS, combinar, escanear } from './listado.ts'
 import { buscarPreparados, buscarTipos, marcarPreparados, ponerTipos } from './preparados.ts'
 import { avisoUnidadDeRed, unidadesDeRed } from './red.ts'
+import { resumenTipos } from './tipos.ts'
 
 const USO = 'Uso: npm run escanear -- --salida listado.csv <carpeta o archivo> [más carpetas o archivos]'
 
@@ -81,6 +82,7 @@ async function principal(): Promise<void> {
   for (const ruta of desaparecidas) {
     console.log(`Aviso: sigue en el listado pero ya no está en las carpetas: ${ruta}`)
   }
+  if (filas.length > 0) console.log(`Por tipo: ${resumenTipos(filas)}`)
 }
 
 principal().catch(error => {

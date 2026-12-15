@@ -230,6 +230,7 @@ function FichaParte({ ref, supabase, parte: p, cerrar }: {
       <dl>
         <dt>Instalación</dt><dd>{p.instalacion}</dd>
         <dt>Quién</dt><dd>{p.quien}</dd>
+        {p.registro && <><dt>Lo registró</dt><dd>{p.registro}</dd></>}
         {p.revision && <><dt>Revisión que cierra</dt><dd>{p.revision}</dd></>}
         {p.proximaRevision && <><dt>Próxima revisión</dt><dd>{fecha(p.proximaRevision)}</dd></>}
         {p.horas !== null && <><dt>Horas</dt><dd>{textoHoras(p.horas)}</dd></>}

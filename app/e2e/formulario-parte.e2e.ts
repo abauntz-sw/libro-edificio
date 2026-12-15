@@ -1,8 +1,9 @@
 // Issue #97: el formulario de parte recoge la fecha, el técnico, las horas y los materiales, sin dejar de ser rápido.
 // Que una empresa no pueda registrar un parte sin técnico lo comprueba también la base de datos (comprobar.mjs).
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { fechaCorta } from '../src/archivo.ts'
 import { hoyLocal, sumarMeses } from '../src/parte.ts'
-import { abrir, elegirDonde, instalacionElegida, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
+import { abrir, barra, elegirDonde, instalacionElegida, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
 let supabase: SupabaseFalso
 
@@ -122,6 +123,115 @@ test('una empresa no puede enviar un parte sin técnico: se le dice y se le llev
   await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
   expect([...supabase.partes.values()][0]).toMatchObject({ tecnico: 'Técnico de Ejemplo', horas: null, materiales: [], fecha: hoy })
 })
+
+test('una empresa registra un elemento nuevo: se le piden los datos de la placa, y sale con su nombre', async ({ page, context }) => {
+  await registrarComo(page, context, 'empresa')
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  const frase = page.getByLabel('Cuéntalo en una frase')
+  await page.getByRole('button', { name: 'Reparación' }).click()
+  await expect(page.getByText(/número de serie/)).toBeHidden()
+  await page.getByRole('button', { name: 'Elemento nuevo' }).click()
+  await expect(frase).toHaveAccessibleDescription(
+    'Pon la marca, el modelo y el número de serie, y añade una foto de la placa de características.')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await frase.fill('Bomba de circulación nueva: marca Ficticia, modelo B-1, serie 0001.')
+  await tecnico(page).fill('Técnico de Ejemplo')
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ tipo: 'elemento-nuevo', tecnico: 'Técnico de Ejemplo' })
+
+  // En la lista de Partes y en su ficha.
+  await irA(page, 'Partes')
+  const fila = page.getByRole('list', { name: 'Partes' }).getByRole('listitem').filter({ hasText: 'Bomba de circulación nueva' })
+  await expect(fila).toContainText('Elemento nuevo')
+  await fila.getByRole('button').first().click()
+  await expect(page.getByRole('heading', { name: `Elemento nuevo del ${fechaCorta(hoy)}` })).toBeVisible()
+})
+
+test('la guarda no puede elegir «Elemento nuevo»', async ({ page, context }) => {
+  await registrarComo(page, context, 'guarda')
+  await expect(page.getByRole('button', { name: 'Incidencia' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Elemento nuevo' })).toHaveCount(0)
+})
+
+const empresa = (page: Page) => page.getByLabel('Empresa que ha hecho el trabajo')
+const empresaElegida = (page: Page) => empresa(page).locator('option:checked')
+
+test('la administración registra un parte de la empresa de la instalación, y consta quién lo registró', async ({ page, context }) => {
+  await registrarComo(page, context, 'admin')
+  // Sale al elegir la instalación, ya con su empresa, y se ve sin bajar: la barra del móvil no la tapa.
+  await expect(empresa(page)).toHaveCount(0)
+  await expect(tecnico(page)).toBeHidden()
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
+  const caja = (await empresa(page).boundingBox())!
+  expect(caja.y + caja.height).toBeLessThan((await barra(page).boundingBox())!.y)
+  await expect(tecnico(page)).toBeVisible()
+  await expect(page.getByText('Horas y materiales', { exact: true })).toBeVisible()
+  // Las personas que no mantienen nada, como la guarda, no salen.
+  await expect(empresa(page).getByRole('option')).toHaveText(['Ninguna', 'Calor Ficticio SL', 'Extintores Ficticios SL'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // El técnico no es obligatorio: de un informe en papel puede no saberse.
+  await page.getByRole('button', { name: 'Preventivo' }).click()
+  await page.getByLabel('Cuéntalo en una frase').fill('Limpieza del quemador, según su informe.')
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ empresa_id: 'c-calor', tecnico: null })
+
+  // La lista y la ficha dicen las dos cosas. En Inicio, también.
+  await irA(page, 'Inicio')
+  await expect(page.getByRole('list', { name: 'Últimos partes' }).getByRole('listitem').first()).toContainText('Calor Ficticio SL · Lo registraste tú')
+  await irA(page, 'Partes')
+  const fila = page.getByRole('list', { name: 'Partes' }).getByRole('listitem').filter({ hasText: 'Limpieza del quemador' })
+  await expect(fila).toContainText('Calor Ficticio SL · Lo registraste tú')
+  await fila.getByRole('button').first().click()
+  const ficha = page.getByRole('article', { name: /^Ficha del parte del / })
+  await expect(ficha.getByRole('definition').nth(1)).toHaveText('Calor Ficticio SL')
+  await expect(ficha.getByRole('definition').nth(2)).toHaveText('Tú')
+})
+
+test('la administración puede elegir otra empresa, que se respeta al cambiar de instalación, o ninguna', async ({ page, context }) => {
+  await registrarComo(page, context, 'admin')
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await empresa(page).selectOption({ label: 'Extintores Ficticios SL' })
+  await tecnico(page).fill('Técnico de Ejemplo')
+  await elegirDonde(page, 'Protección contra incendios')
+  await expect(empresaElegida(page)).toHaveText('Extintores Ficticios SL')
+
+  // Con «Ninguna», el técnico vuelve a lo plegado, con lo que se había escrito.
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await empresa(page).selectOption({ label: 'Ninguna' })
+  await expect(tecnico(page)).toBeHidden()
+  await page.getByText('Técnico, horas y materiales').click()
+  await expect(tecnico(page)).toHaveValue('Técnico de Ejemplo')
+  await tecnico(page).fill('')
+
+  await page.getByRole('button', { name: 'Inspección' }).click()
+  await page.getByLabel('Cuéntalo en una frase').fill('Cuarto de calderas revisado.')
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ empresa_id: null, tecnico: null })
+  // El formulario vuelve a empezar: otra vez sale la empresa de la instalación.
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
+})
+
+for (const perfil of ['guarda', 'empresa'] as const) {
+  test(`${perfil === 'guarda' ? 'la guarda' : 'una empresa'} no dice de qué empresa es el parte`, async ({ page, context }) => {
+    await registrarComo(page, context, perfil)
+    await elegirDonde(page, 'Calefacción y agua caliente')
+    await expect(page.getByLabel('Cuéntalo en una frase')).toBeVisible()
+    await expect(empresa(page)).toHaveCount(0)
+    await page.getByRole('button', { name: perfil === 'guarda' ? 'Comprobación' : 'Preventivo' }).click()
+    await page.getByLabel('Cuéntalo en una frase').fill('Todo en orden.')
+    if (perfil === 'empresa') await tecnico(page).fill('Técnico de Ejemplo')
+    await enviar(page)
+    await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+    expect([...supabase.partes.values()][0]).toMatchObject({ empresa_id: null })
+  })
+}
 
 test('una fecha posterior a hoy o unas horas que no son un número no se envían', async ({ page, context }) => {
   await registrarComo(page, context, 'guarda')

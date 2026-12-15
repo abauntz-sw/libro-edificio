@@ -90,7 +90,7 @@ Las cuentas están en `src/panel.ts`, sin pantalla, y se prueban en `tests/panel
 Los partes que ya han llegado al Libro (#80), de más nuevo a más viejo. Todos los perfiles los consultan; nadie los cambia ni los borra.
 
 - **Instalación:** «Todas» o una. Con una, las filas no repiten su nombre. En el móvil se elige en una hoja, y «Registrar parte», en la barra, abre el formulario con esa instalación.
-- **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
+- **Cada fila** dice la frase, la fecha, quién lo hizo y el tipo. Si la administración lo registró en nombre de una empresa, dice las dos cosas: «Calor Ficticio SL · Lo registró la administración». La ficha, también. Debajo, si cierra una revisión, si lleva certificado y cuántas fotos.
 - **De 20 en 20:** llegan los 20 más nuevos, y «Ver más partes» trae los siguientes. Así se abre rápido aunque haya cientos.
 - **Al tocar uno**, su ficha se abre debajo de su fila: horas, materiales, la revisión que cierra, la próxima fecha si se apuntó, cuándo llegó, el certificado y las fotos. «Cerrar», o tocar otra vez la fila, la cierra y deja el foco en su fila. Es la forma de todas las listas: ver [Listas con ficha](#listas-con-ficha).
 - **El certificado** se descarga como en el Archivo.
@@ -137,21 +137,23 @@ Para anotar una intervención desde el móvil en menos de un minuto. Lo ven la a
 
 1. **La fecha**, arriba. Empieza siendo hoy, en la hora del aparato, y se puede cambiar a un día anterior, no a uno futuro. La base de datos tampoco admite una fecha futura.
 2. **¿Dónde?** Una lista desplegable con las instalaciones que la persona ve, menos las que no aplican. Una empresa solo ve la suya. Es una lista y no un botón por instalación porque un edificio puede tener muchas.
+   - **Empresa que ha hecho el trabajo** (#151), solo para la administración: para lo que hace el mantenedor que entra con ese perfil, o lo que llega en un informe en papel. Sale al elegir la instalación, ya con la empresa que la mantiene, y se puede cambiar o dejar en «Ninguna». Va aquí y no más abajo para que se vea antes de enviar. Al cambiar de instalación pasa a ser la de la nueva, salvo que se haya elegido otra. En la lista están las empresas, y también quien mantiene una instalación sin serlo, como un autónomo.
 3. **¿Corresponde a una revisión prevista?** Solo salen las revisiones que esa persona tiene a su cargo; la administración ve todas.
    - Si la revisión tiene periodicidad, la pantalla dice a qué fecha pasará la próxima, contando desde la fecha del parte. La calcula la base de datos al guardar el parte.
    - Si no la tiene, pide la próxima fecha, que tiene que ser posterior a hoy, aunque el parte sea de otro día.
    - Si la revisión ya consta hecha después de la fecha del parte, la pantalla lo dice: un parte de antes no la mueve, porque una revisión no va hacia atrás.
-4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección o urgencia.
-5. **Una frase**.
+4. **¿Qué has hecho?** Solo los tipos de ese perfil: la guarda, comprobación o incidencia; las empresas, preventivo, reparación, inspección, urgencia o elemento nuevo; la administración, todos.
+5. **Una frase**. Con «Elemento nuevo», para lo que se instala (#150), pide la marca, el modelo, el número de serie y una foto de la placa de características. No es obligatorio. El parte queda como registro: no da de alta una instalación.
 6. **Técnico, horas y materiales**, plegados para que el formulario siga siendo corto: se abren al tocarlos. Las horas admiten coma («1,5»), y los materiales van uno por línea.
    - **Las empresas tienen el técnico a la vista, y es obligatorio.** Comparten código de acceso, y sin el nombre no se sabe quién hizo el parte. La base de datos tampoco lo admite sin técnico, pero solo a quien entra como empresa: los partes históricos, que se cargan sin usuario, no lo necesitan.
+   - **Si la administración dice que es de una empresa**, el técnico también sale a la vista, pero no es obligatorio: de un informe en papel puede no saberse.
 7. **Añadir foto**, si se quiere. Todos los que registran partes, también la guarda. Hasta 5 fotos, que se pueden quitar antes de enviar.
 8. **Añadir certificado**, si se quiere. Solo para la administración y las empresas: la guarda no archiva documentos. Un PDF de hasta 25 MB.
 9. **Enviar parte**.
 
 Si falta algo o algo está mal (la fecha, el técnico o las horas), la pantalla lo dice y lleva a ese campo. Si estaba plegado, lo despliega.
 
-El parte se guarda en la tabla `partes`, con la fecha elegida. El certificado, si lo lleva, se archiva con esa misma fecha. La base de datos pone el edificio, el autor y la empresa, y vuelve a comprobar que ese perfil pueda registrarlo.
+El parte se guarda en la tabla `partes`, con la fecha elegida. El certificado, si lo lleva, se archiva con esa misma fecha. La base de datos pone el edificio, el autor y, a quien entra como empresa, la suya. Y vuelve a comprobar que ese perfil pueda registrarlo: solo la administración puede decir de qué empresa es.
 
 El identificador del parte se crea en el móvil al empezarlo. Si el envío falla y se repite, la base de datos ve que ya lo tiene y no lo duplica.
 

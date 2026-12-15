@@ -6,7 +6,7 @@ import { conRecuerdo } from '../src/recuerdo.ts'
 const fila = (id: string, fecha = '2026-11-16'): FilaParte => ({
   id, instalacion_id: 'i1', fecha, tipo: 'comprobacion', descripcion: `Parte ${id}`, tecnico: null, horas: null, materiales: [],
   revision_id: null, proxima_revision: null,
-  certificado_id: null,
+  certificado_id: null, empresa_id: null,
 })
 
 /** Un servidor de mentira: responde lo que se le diga y apunta qué recibe. */
@@ -142,8 +142,8 @@ describe('Cola', () => {
 
   it('un parte guardado por una versión anterior, sin los campos nuevos, se envía; si se rechaza, se conserva con el motivo', async () => {
     const almacen = almacenEnMemoria()
-    // Así lo guardaba la versión anterior: sin técnico, horas ni materiales.
-    const { tecnico: _t, horas: _h, materiales: _m, ...antigua } = fila('p1')
+    // Así lo guardaba la versión anterior: sin técnico, horas, materiales ni empresa.
+    const { tecnico: _t, horas: _h, materiales: _m, empresa_id: _e, ...antigua } = fila('p1')
     await almacen.poner({ id: 'p1', authId: 'ana', fila: antigua as FilaParte, guardado: '2026-11-16T08:00:00.000Z' })
     const motivo = 'La base de datos no lo acepta: Falta el nombre del técnico que ha hecho el trabajo.'
     const recibidas: FilaParte[] = []

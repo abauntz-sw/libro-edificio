@@ -5,9 +5,9 @@ import { Accion, AccionArchivo, Acciones, useConBarra } from './Acciones.tsx'
 import type { Cola, Pendiente } from './cola.ts'
 import { comprimirFoto, MAX_FOTOS } from './fotos.ts'
 import {
-  type Borrador, borradorDeFila, borradorNuevo, type Campo, type Certificado, faltaEnParte, filaParte, type Foto, hoyLocal, type Instalacion,
-  leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe,
-  sumarMeses, tiposDe, tituloCertificado,
+  type Borrador, borradorDeFila, borradorNuevo, type Campo, type Certificado, type DatosParte, empresaDelParte, faltaEnParte, filaParte,
+  type Foto, hoyLocal, leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, otraInstalacion, puedeAdjuntarCertificado,
+  revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from './parte.ts'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
 
@@ -57,6 +57,7 @@ function CampoTecnico({ campo, valor, obligatorio = false, cambiar }: {
  * Registrar parte: el día, dónde, si cierra una revisión, qué se ha hecho y una frase. Pensado para el móvil.
  * El técnico, las horas y los materiales van después, plegados para que el formulario siga siendo rápido.
  * Las empresas, que comparten código, tienen el técnico a la vista: para ellas es obligatorio.
+ * La administración dice, si quiere, de qué empresa es el trabajo (#151): empieza con la de la instalación.
  * Todos pueden añadir fotos, que se comprimen en el móvil. La administración y las empresas, además,
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
@@ -79,7 +80,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   /** Avisa de qué parte está abierto: si se ha rechazado, se corrige aquí y Inicio no lo repite en su aviso. */
   abierto?: (id: string) => void
 }) {
-  const [datos, setDatos] = useState<{ instalaciones: Instalacion[]; revisiones: Revision[] } | null>(null)
+  const [datos, setDatos] = useState<DatosParte | null>(null)
   const [deMemoria, setDeMemoria] = useState(false)
   const [errorDatos, setErrorDatos] = useState('')
   // Al corregir un parte rechazado, el formulario empieza con lo que llevaba, y con su mismo identificador.
@@ -108,12 +109,12 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
 
   useEffect(() => {
     let vigente = true
-    conRecuerdo(CLAVE.parte(authId), () => leerDatosParte(supabase)).then(
+    conRecuerdo(CLAVE.parte(authId), () => leerDatosParte(supabase, acceso.perfil)).then(
       r => { if (vigente) { setDatos(r.datos); setDeMemoria(r.deMemoria) } },
       (e: Error) => vigente && setErrorDatos(navigator.onLine ? e.message : 'No hay conexión, y este móvil todavía no tiene guardadas tus instalaciones. Ábrelo una vez con cobertura.'),
     )
     return () => { vigente = false }
-  }, [supabase, authId, intento])
+  }, [supabase, authId, acceso.perfil, intento])
 
   // Con las instalaciones ya leídas, se elige la del QR. Solo una vez: si la persona cambia, manda su elección.
   const [qrAplicado, setQrAplicado] = useState(false)
@@ -131,7 +132,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     if (!datos || comprobado || !corrigiendo) return
     setComprobado(true)
     if (!datos.instalaciones.some(i => i.id === b.instalacion)) {
-      setB(previo => ({ ...previo, instalacion: '', revision: '', proxima: '' }))
+      setB(previo => ({ ...previo, instalacion: '', revision: '', proxima: '', empresa: null }))
       setAviso('La instalación de este parte ya no está a tu cargo. Elige otra.')
     } else if (b.revision) {
       const suyas = revisionesDe(datos.revisiones, b.instalacion, acceso.perfil, acceso.contactoId)
@@ -149,7 +150,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     ? b !== original.b || fotos !== original.fotos || cert !== original.cert
     : Boolean(
       b.tipo || b.descripcion.trim() || b.revision || fotos.length > 0 || cert
-      || b.fecha !== hoy || b.tecnico.trim() || b.horas.trim() || b.materiales.trim(),
+      || b.fecha !== hoy || b.empresa !== null || b.tecnico.trim() || b.horas.trim() || b.materiales.trim(),
     )
   const pregunta = !empezado
     ? null
@@ -167,10 +168,15 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   // Un parte con fecha anterior a la última vez que se hizo la revisión no la mueve: la base de datos no la hace retroceder.
   const mueve = revision !== undefined && mueveRevision(revision, b.fecha)
   const empresa = acceso.perfil === 'empresa'
+  // La administración dice de qué empresa es el trabajo (#151). Los demás no lo eligen: no ven el campo.
+  const empresas = acceso.perfil === 'admin' ? datos?.empresas ?? [] : []
+  const empresaId = empresaDelParte(b, datos?.instalaciones ?? [], empresas)
+  // Con una empresa, interesa saber quién lo hizo: el técnico sale de lo plegado.
+  const tecnicoALaVista = empresa || empresaId !== ''
   // Un certificado que ya está en el Archivo no se cambia ni se añade otro: el parte lo sigue apuntando.
   const adjunta = puedeAdjuntarCertificado(acceso.perfil) && !corrigiendo?.certificadoArchivado
 
-  // Los campos que se pueden señalar al enviar. El técnico (salvo para las empresas) y las horas están plegados.
+  // Los campos que se pueden señalar al enviar. El técnico, si el parte no es de una empresa, y las horas están plegados.
   const campos: Record<Campo, RefObject<HTMLInputElement | null>> = {
     fecha: useRef<HTMLInputElement>(null), proxima: useRef<HTMLInputElement>(null),
     tecnico: useRef<HTMLInputElement>(null), horas: useRef<HTMLInputElement>(null),
@@ -242,7 +248,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
       : undefined
     setEnviando(true)
     const certificadoId = certificado?.id ?? corrigiendo?.certificadoArchivado ?? null
-    const resultado = await cola.registrar(authId, filaParte(id, b, revision, certificadoId), certificado, fotos)
+    const resultado = await cola.registrar(authId, filaParte(id, b, revision, certificadoId, empresaId), certificado, fotos)
     setEnviando(false)
     // Rechazado: se queda en el formulario para corregirlo. Con el mismo identificador, no se duplica.
     if (resultado.tipo === 'rechazado') { setAviso(resultado.motivo); return }
@@ -303,13 +309,23 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
               ? <p className="suave">No tienes ninguna instalación a tu cargo.</p>
               : (
                 <select className={`desplegable${b.instalacion ? '' : ' sin-elegir'}`} aria-labelledby="donde" value={b.instalacion}
-                  onChange={e => cambiar({ instalacion: e.target.value, revision: '', proxima: '' })}>
+                  onChange={e => cambiar(otraInstalacion(b, e.target.value, datos.instalaciones))}>
                   {/* Se ve hasta elegir. Después no se puede volver a ella: se cambia por otra instalación. */}
                   <option value="" disabled>Elige la instalación</option>
                   {datos.instalaciones.map(i => <option key={i.id} value={i.id}>{i.nombre}</option>)}
                 </select>
               )}
           </section>
+
+          {/* Junto a la instalación y no más abajo: ya viene puesta, y hay que verla antes de enviar. Un parte no se puede cambiar. */}
+          {empresas.length > 0 && b.instalacion && (
+            <label className="campo">Empresa que ha hecho el trabajo
+              <select name="empresa" value={empresaId} onChange={e => cambiar({ empresa: e.target.value })}>
+                <option value="">Ninguna</option>
+                {empresas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+              </select>
+            </label>
+          )}
 
           {revs.length > 0 && (
             <section className="pila">
@@ -351,16 +367,28 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
             </div>
           </section>
 
-          <label className="campo">Cuéntalo en una frase
-            <textarea value={b.descripcion} onChange={e => cambiar({ descripcion: e.target.value })} />
-          </label>
+          <div className="pila" style={{ gap: 4 }}>
+            <label className="campo">Cuéntalo en una frase
+              <textarea value={b.descripcion} aria-describedby={b.tipo === 'elemento-nuevo' ? 'ayuda-elemento' : undefined}
+                onChange={e => cambiar({ descripcion: e.target.value })} />
+            </label>
+            {/* Se pide, pero no es obligatorio: no todo lo que se instala tiene placa (#150). */}
+            {b.tipo === 'elemento-nuevo' && (
+              <p id="ayuda-elemento" className="suave peq">
+                Pon la marca, el modelo y el número de serie, y añade una foto de la placa de características.
+              </p>
+            )}
+          </div>
 
-          {/* Las empresas comparten código: el técnico, a la vista y obligatorio. Para los demás, plegado con lo opcional. */}
-          {empresa && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} obligatorio cambiar={tecnico => cambiar({ tecnico })} />}
+          {/* Las empresas comparten código: el técnico, a la vista y obligatorio. Si la administración dice que es de una empresa,
+              a la vista, pero no obligatorio: de un informe en papel puede no saberse. Para los demás, plegado con lo opcional. */}
+          {tecnicoALaVista && (
+            <CampoTecnico campo={campos.tecnico} valor={b.tecnico} obligatorio={empresa} cambiar={tecnico => cambiar({ tecnico })} />
+          )}
           <details ref={masDatos} className="mas-datos">
-            <summary>{empresa ? 'Horas y materiales' : 'Técnico, horas y materiales'}</summary>
+            <summary>{tecnicoALaVista ? 'Horas y materiales' : 'Técnico, horas y materiales'}</summary>
             <div className="pila">
-              {!empresa && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} cambiar={tecnico => cambiar({ tecnico })} />}
+              {!tecnicoALaVista && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} cambiar={tecnico => cambiar({ tecnico })} />}
               <div className="pila" style={{ gap: 4 }}>
                 <label className="campo">
                   Horas

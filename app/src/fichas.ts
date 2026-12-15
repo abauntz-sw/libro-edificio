@@ -6,6 +6,12 @@
 /** La ficha de algo que aún no existe. No tiene fila: se abre arriba de la lista. No puede ser un identificador. */
 export const NUEVA = ':nueva'
 
+/**
+ * El error de un cambio que no se puede hacer porque otra persona ha cambiado algo después de abrir la lista:
+ * por ejemplo, ha subido un documento del tipo que se iba a borrar. Al salir, la lista se vuelve a leer (#153).
+ */
+export class HaCambiado extends Error {}
+
 /** Dónde se dice lo que se acaba de hacer: junto a una fila (debajo, o encima con `antes`), o sin `fila`, arriba de la lista. */
 export type Donde = { fila?: string; antes?: boolean }
 

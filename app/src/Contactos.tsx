@@ -7,7 +7,7 @@ import {
   resumen, type Rol, type Tipo,
 } from './contactos.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha, useLectura } from './Fila.tsx'
 
 type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'error'; mensaje: string }
 
@@ -17,17 +17,17 @@ type Carga = { paso: 'cargando' } | { paso: 'listo'; datos: Datos } | { paso: 'e
  */
 export function Contactos({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
-  const [intento, setIntento] = useState(0)
-  const ficha = useFicha('contacto', { alHacer: () => setIntento(n => n + 1) })
+  const { lectura, releer } = useLectura()
+  const ficha = useFicha('contacto', { alHacer: releer })
 
   useEffect(() => {
     let vigente = true
     leerContactos(supabase).then(
       datos => vigente && setCarga({ paso: 'listo', datos }),
-      (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
+      (e: Error) => vigente && !lectura.trasFallo && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
-  }, [supabase, intento])
+  }, [supabase, lectura])
 
   const datos = carga.paso === 'listo' ? carga.datos : null
   const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
@@ -62,7 +62,7 @@ export function Contactos({ supabase }: { supabase: SupabaseClient }) {
       {carga.paso === 'error' && (
         <>
           <p className="error" role="alert">{carga.mensaje}</p>
-          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); setIntento(n => n + 1) }}>Reintentar</button></div>
+          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); releer() }}>Reintentar</button></div>
         </>
       )}
 

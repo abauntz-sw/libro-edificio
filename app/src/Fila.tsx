@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { mensajeError, SIN_RED } from './archivo.ts'
-import { type Donde, type Hecho, NUEVA } from './fichas.ts'
+import { type Donde, HaCambiado, type Hecho, NUEVA } from './fichas.ts'
 
 /** Un formulario avisa así de si tiene cambios sin guardar. `quien` lo distingue de otro abierto en la misma ficha. */
 export type Avisar = (quien: string, hay: boolean) => void
@@ -67,14 +67,18 @@ export function Fila({ id, abierta, alternar, lado, ficha, hecho, children }: {
  * - Si tiene cambios sin guardar, pregunta antes de perderlos.
  * - Tras guardar o borrar, dice lo hecho junto a la fila, no arriba del todo.
  * - Si falla, el error sale en la ficha que falló. Si ya no está abierta, junto a su fila, y nunca en otra ficha.
+ * - Si falla porque otra persona ha cambiado algo, la lista se vuelve a leer, sin cerrar la ficha ni perder lo escrito.
  * `prefijo` distingue las filas de esta lista de las de otra en la misma página.
  * Con `arriba`, los cambios sin guardar cuentan también en la ficha que contiene la lista: las revisiones de una instalación.
  */
 export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
   /** La ficha abierta al llegar: por ejemplo, el documento elegido en Inicio. */
   inicial?: string | null
-  /** Tras cada cambio hecho con `hacer`: por ejemplo, volver a leer la lista. */
-  alHacer?: () => void
+  /**
+   * Tras cada cambio hecho con `hacer`, para volver a leer la lista. Con `trasFallo`, el cambio no se ha hecho porque
+   * otra persona ha cambiado algo (`HaCambiado`): si entonces no se puede leer, hay que dejar la lista como estaba.
+   */
+  alHacer?: (trasFallo: boolean) => void
   arriba?: Avisar
 } = {}) {
   const [abierta, ponerAbierta] = useState<string | null>(inicial)
@@ -161,9 +165,10 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     try {
       await cambio()
       terminar(texto, donde, de)
-      alHacer?.()
+      alHacer?.(false)
     } catch (e) {
       setFallo({ de, texto: mensajeError(e as Error, SIN_RED) })
+      if (e instanceof HaCambiado) alHacer?.(true)
     } finally {
       setOcupado(false)
     }
@@ -187,6 +192,27 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     /** Lo hecho que se dice junto a la fila `id`. */
     hechoEn: (id: string) => dicho?.fila === id ? dicho : undefined,
   }
+}
+
+/**
+ * Cuándo leer una lista: al llegar y cada vez que se llama a `releer`. `lectura` va en las dependencias del efecto que lee.
+ * Con `trasFallo`, hay una ficha abierta con un error: si no se puede leer, se deja lo que había, para no perder lo escrito.
+ */
+export function useLectura() {
+  const [lectura, setLectura] = useState({ veces: 0, trasFallo: false })
+  const releer = (trasFallo = false) => setLectura(l => ({ veces: l.veces + 1, trasFallo }))
+  return { lectura, releer }
+}
+
+/**
+ * Quita lo elegido en un desplegable si, al volver a leer la lista, ya no está entre las opciones (#153).
+ * Si no, el navegador enseñaría la primera opción, pero se guardaría la de antes.
+ */
+export function useQuitarSiNoEsta(opciones: readonly { id: string }[], elegida: string, quitar: () => void) {
+  const [antes, setAntes] = useState(opciones)
+  if (antes === opciones) return
+  setAntes(opciones)
+  if (antes.some(o => o.id === elegida) && !opciones.some(o => o.id === elegida)) quitar()
 }
 
 /**

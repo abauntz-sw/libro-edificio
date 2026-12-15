@@ -5,6 +5,7 @@
 // lo que tiene para no ofrecer un botón que va a fallar.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { HaCambiado } from './fichas.ts'
 
 export type Estado = 'por-confirmar' | 'activa' | 'fuera-de-servicio' | 'no-aplica'
 
@@ -117,15 +118,15 @@ export function filaDe(b: Borrador, empresa: string | null) {
   }
 }
 
-/** Pasa a lenguaje llano los errores de la base de datos al guardar o borrar. */
+/** Pasa a lenguaje llano los errores de la base de datos al guardar o borrar. Con `HaCambiado`, la lista se vuelve a leer. */
 function explicar(error: { code?: string; message: string }, que: 'guardar' | 'borrar'): Error {
   // 23505: el nombre se repite. 23503 al borrar: tiene documentos o partes que la usan.
   // 23503 al guardar: la empresa elegida ya no existe (la ha borrado alguien mientras tanto).
-  if (error.code === '23505') return new Error('Ya hay una instalación con ese nombre. Elige otro.')
+  if (error.code === '23505') return new HaCambiado('Ya hay una instalación con ese nombre. Elige otro.')
   if (error.code === '23503' && que === 'borrar') {
-    return new Error('Tiene documentos o partes, así que no se puede borrar. Márcala como «Fuera de servicio» o «No aplica».')
+    return new HaCambiado('Tiene documentos o partes, así que no se puede borrar. Márcala como «Fuera de servicio» o «No aplica».')
   }
-  if (error.code === '23503') return new Error('La empresa elegida ya no existe. Vuelve a la lista y abre de nuevo la instalación.')
+  if (error.code === '23503') return new HaCambiado('La empresa elegida ya no existe. Elige otra, o déjala sin empresa.')
   return new Error(`No se ha podido ${que} la instalación: ${error.message}`)
 }
 

@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fechaCorta } from './archivo.ts'
+import { HaCambiado } from './fichas.ts'
 import { cuenta } from './instalaciones.ts'
 import { sumarMeses } from './parte.ts'
 
@@ -142,8 +143,12 @@ export async function guardar(supabase: SupabaseClient, edificio: string, instal
   const { error, count } = id
     ? await supabase.from('revisiones').update(fila, { count: 'exact' }).eq('id', id)
     : await supabase.from('revisiones').insert({ ...fila, edificio_id: edificio, instalacion_id: instalacion }, { count: 'exact' })
-  // 23503: la instalación o el responsable ya no existen (alguien los ha borrado mientras tanto).
-  if (error?.code === '23503') throw new Error('La instalación o el responsable ya no existen. Vuelve a la lista y ábrela de nuevo.')
+  // 23503: alguien ha borrado mientras tanto el responsable o la instalación. El nombre de la clave dice cuál de los dos.
+  if (error?.code === '23503' && error.message.includes('responsable_id')) {
+    throw new HaCambiado('El responsable elegido ya no existe. Elige otro, o déjala sin responsable.')
+  }
+  // Aquí no se vuelve a leer la lista: sin su instalación, se cerraría la ficha, y con ella el error y lo escrito.
+  if (error?.code === '23503') throw new Error('Esta instalación ya no existe. Vuelve a cargar la pantalla para ver las que hay.')
   if (error) throw new Error(`No se ha podido guardar la revisión: ${error.message}`)
   if (count === 0) throw new Error('No se ha podido guardar: no tienes permiso, o la revisión ya no está.')
 }

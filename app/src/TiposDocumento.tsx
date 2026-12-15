@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Anadir } from './Acciones.tsx'
 import { mensajeError } from './archivo.ts'
 import { enSuSitio, NUEVA } from './fichas.ts'
-import { type Avisar, Aviso, Fila, useCambios, useFicha } from './Fila.tsx'
+import { type Avisar, Aviso, Fila, useCambios, useFicha, useLectura } from './Fila.tsx'
 import { borrar, crearTipo, enUso, faltaEnNombre, leerTipos, renombrar, resumen, type TipoDocumento } from './tipos-documento.ts'
 
 type Carga = { paso: 'cargando' } | { paso: 'listo'; tipos: TipoDocumento[] } | { paso: 'error'; mensaje: string }
@@ -14,17 +14,17 @@ type Carga = { paso: 'cargando' } | { paso: 'listo'; tipos: TipoDocumento[] } | 
  */
 export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
   const [carga, setCarga] = useState<Carga>({ paso: 'cargando' })
-  const [intento, setIntento] = useState(0)
-  const ficha = useFicha('tipo', { alHacer: () => setIntento(n => n + 1) })
+  const { lectura, releer } = useLectura()
+  const ficha = useFicha('tipo', { alHacer: releer })
 
   useEffect(() => {
     let vigente = true
     leerTipos(supabase).then(
       tipos => vigente && setCarga({ paso: 'listo', tipos }),
-      (e: Error) => vigente && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
+      (e: Error) => vigente && !lectura.trasFallo && setCarga({ paso: 'error', mensaje: mensajeError(e) }),
     )
     return () => { vigente = false }
-  }, [supabase, intento])
+  }, [supabase, lectura])
 
   const tipos = carga.paso === 'listo' ? carga.tipos : null
   const error = ficha.error && <p className="error" role="alert">{ficha.error}</p>
@@ -59,7 +59,7 @@ export function TiposDocumento({ supabase }: { supabase: SupabaseClient }) {
       {carga.paso === 'error' && (
         <>
           <p className="error" role="alert">{carga.mensaje}</p>
-          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); setIntento(n => n + 1) }}>Reintentar</button></div>
+          <div><button className="btn prim" onClick={() => { setCarga({ paso: 'cargando' }); releer() }}>Reintentar</button></div>
         </>
       )}
 

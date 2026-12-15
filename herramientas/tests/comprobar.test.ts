@@ -10,8 +10,14 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 // El edificio ficticio de seed.sql.
 const catalogo = (huellas: string[] = []): Catalogo => ({
   edificioId: 'bf8db03c-259a-54f2-8933-e6850777d963',
-  tipos: ['proyecto', 'certificado-final-obra', 'licencia', 'boletin', 'certificado', 'acta-inspeccion',
-    'contrato-mantenimiento', 'poliza-seguro', 'informe', 'manual', 'plano', 'factura', 'otro'],
+  tipos: [
+    { id: 'acta-inspeccion', nombre: 'Acta de inspección' }, { id: 'boletin', nombre: 'Boletín' },
+    { id: 'certificado', nombre: 'Certificado' }, { id: 'certificado-final-obra', nombre: 'Final de obra' },
+    { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' }, { id: 'factura', nombre: 'Factura' },
+    { id: 'informe', nombre: 'Informe' }, { id: 'licencia', nombre: 'Licencia' }, { id: 'manual', nombre: 'Manual' },
+    { id: 'otro', nombre: 'Otro' }, { id: 'plano', nombre: 'Plano' }, { id: 'poliza-seguro', nombre: 'Póliza de seguro' },
+    { id: 'proyecto', nombre: 'Proyecto' },
+  ],
   instalaciones: [
     { id: '38654cb2-7c0f-5844-8381-de200c6b36dc', nombre: 'Agua de consumo', tipo_id: 'agua-consumo' },
     { id: '17b0d1ce-27f1-5213-a55e-2c4f054f1276', nombre: 'Calefacción y agua caliente', tipo_id: 'calefaccion-acs' },
@@ -33,9 +39,10 @@ const mensajes = (filas: Fila[], cat = catalogo()) => comprobarListado(filas, ca
 
 test('el listado de ejemplo da 12 documentos con las huellas de seed.sql y deja 3 filas fuera', async () => {
   const { filas } = leerCsv(await readFile(join(raiz, 'edificio-ejemplo-entrada', 'listado.csv'), 'utf8'))
-  const { documentos, noIncluidas, yaCargadas, errores } = comprobarListado(filas, catalogo())
+  const { documentos, noIncluidas, yaCargadas, tiposNuevos, errores } = comprobarListado(filas, catalogo())
 
   expect(errores).toEqual([])
+  expect(tiposNuevos).toEqual([])
   expect(documentos).toHaveLength(12)
   expect(noIncluidas).toBe(3)
   expect(yaCargadas).toEqual([])
@@ -73,14 +80,14 @@ test('solo se procesan las filas con «si»', () => {
 
 test('muestra todos los errores juntos, con su número de fila', () => {
   const errores = mensajes([
-    fila({ tipo: 'contrato' }),
+    fila({ tipo: '¿?' }),
     fila({ sha256: 'b'.repeat(64), fecha: '31/02/2026', titulo: '' }),
     fila({ sha256: 'c'.repeat(64), instalaciones: 'ascensor' }),
     fila({ sha256: 'd'.repeat(64), caduca: '2026-01-01' }),
     fila({ sha256: 'e'.repeat(64), incluir: 'x' }),
   ])
   expect(errores).toHaveLength(6)
-  expect(errores[0]).toMatch(/^2: el tipo «contrato» no existe\. Valen: acta-inspeccion, /)
+  expect(errores).toContain('2: el tipo «¿?» no vale: no tiene letras ni números')
   expect(errores).toContain('3: falta el título')
   expect(errores).toContain('3: la fecha «31/02/2026» no vale. Escríbela como 2026-03-10')
   expect(errores[3]).toMatch(/^4: la instalación «ascensor» no existe en el edificio/)
@@ -92,6 +99,45 @@ test('con una fila errónea no sale ningún documento de esa fila', () => {
   const { documentos, errores } = comprobarListado([fila({ tipo: '' }), fila({ sha256: 'b'.repeat(64) })], catalogo())
   expect(errores).toEqual([{ fila: 2, mensaje: 'falta el tipo' }])
   expect(documentos.map(d => d.fila)).toEqual([3])
+})
+
+test('el tipo vale por su identificador o por su nombre, y la ficha lleva el identificador', () => {
+  const { documentos, tiposNuevos, errores } = comprobarListado([
+    fila({ tipo: 'contrato-mantenimiento' }), fila({ tipo: 'CONTRATO de Mantenimiento', sha256: 'b'.repeat(64) }),
+  ], catalogo())
+  expect(errores).toEqual([])
+  expect(tiposNuevos).toEqual([])
+  expect(documentos.map(d => d.tipo)).toEqual(['contrato-mantenimiento', 'contrato-mantenimiento'])
+  expect(documentos[1].ruta).toContain('/2026-03-10_contrato-mantenimiento_')
+})
+
+test('un tipo que no está no es un error: sale como nuevo, una vez, con sus filas', () => {
+  const { tiposNuevos, errores } = comprobarListado([
+    fila({ tipo: ' Memoria  técnica ' }),
+    fila({ tipo: 'MEMORIA TECNICA', sha256: 'b'.repeat(64) }),
+    fila({ tipo: 'contrato', sha256: 'c'.repeat(64) }),
+    // Ni lo que no se incluye ni lo que ya está en el Libro crean tipos.
+    fila({ tipo: 'Inventado', sha256: 'd'.repeat(64), incluir: 'no' }),
+    fila({ tipo: 'Inventado', sha256: 'e'.repeat(64) }),
+  ], catalogo(['e'.repeat(64)]))
+  expect(errores).toEqual([])
+  expect(tiposNuevos).toEqual([
+    { nombre: 'Memoria técnica', filas: [2, 3], parecidos: [] },
+    { nombre: 'contrato', filas: [4], parecidos: ['Contrato de mantenimiento'] },
+  ])
+})
+
+test('con los tipos ya creados, al comprobar otra vez los documentos llevan el identificador que dio la base de datos', () => {
+  const filas = [fila({ tipo: 'Memoria técnica' })]
+  const antes = catalogo()
+  expect(comprobarListado(filas, antes).tiposNuevos).toHaveLength(1)
+
+  // El identificador memoria-tecnica estaba ocupado por otro tipo.
+  const despues = { ...antes, tipos: [...antes.tipos, { id: 'memoria-tecnica-2', nombre: 'Memoria técnica' }] }
+  const { documentos, tiposNuevos } = comprobarListado(filas, despues)
+  expect(tiposNuevos).toEqual([])
+  expect(documentos[0].tipo).toBe('memoria-tecnica-2')
+  expect(documentos[0].ruta).toContain('/2026-03-10_memoria-tecnica-2_')
 })
 
 test('dos filas con «si» y el mismo archivo son un error', () => {

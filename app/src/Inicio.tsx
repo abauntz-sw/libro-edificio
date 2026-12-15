@@ -422,7 +422,7 @@ export function Inicio({ supabase, authId }: { supabase: SupabaseClient; authId:
           )}
 
           {pantalla === 'subir' && (
-            <Subir supabase={supabase} esEmpresa={perfil === 'empresa'} proteger={proteger} />
+            <Subir supabase={supabase} esEmpresa={perfil === 'empresa'} verPorTipo={() => irAlArchivo({ porTipo: true })} proteger={proteger} />
           )}
         </main>
 

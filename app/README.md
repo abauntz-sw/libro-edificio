@@ -108,12 +108,22 @@ La administración y las empresas pueden subir PDF desde la web, sin herramienta
 2. La web comprueba cada archivo antes de subir nada:
    - Si pasa del límite o no es un PDF, lo dice y no lo sube.
    - Calcula su huella (`sha256`) en el navegador. Si ese mismo archivo ya está en el Libro, o se repite en la tanda, avisa. Se puede quitar o guardar igualmente.
-3. Se rellena la ficha de cada uno: título, tipo, fecha, caducidad e instalaciones. Una empresa tiene que marcar al menos una instalación suya.
+3. Se rellena la ficha de cada uno: título, tipo, fecha, caducidad e instalaciones. Una empresa tiene que marcar al menos una instalación suya. Al marcar una instalación, en la lista de tipos sale primero lo que le falta, según la plantilla.
 4. **Guardar** manda los archivos uno a uno a la función `archivos`, que los guarda en el repositorio del edificio y crea su ficha.
 
 Cada archivo lleva un identificador desde que se elige. Si una subida falla, por ejemplo por la cobertura, se pulsa Guardar otra vez y no se duplica nada.
 
 El aviso de duplicados solo encuentra lo que la persona puede ver: una empresa no sabe si otra ya subió ese archivo.
+
+**Por tipo (#137).** Con varios archivos, arriba se ve cuántos van de cada tipo y cuántos no lo tienen: «Certificado 3 · Memoria técnica 2 · Sin tipo 1». Los archivos no cambian de sitio al elegir su tipo. Al acabar, el mensaje dice cuántos se han guardado de cada uno, y «Ver en el Archivo, por tipo» lo abre ya organizado así. En el móvil, los grupos están en la hoja «Organizar», que llega abierta.
+
+**Un tipo que no está en la lista.** Solo la administración: una empresa usa «Otro». Pasarlo después a su tipo, desde el Archivo, es el #86, aún sin hacer.
+
+- Al final de la lista, «Nuevo tipo…» abre un campo para su nombre. Se escribe una vez, y los demás archivos de la tanda ya lo pueden elegir.
+- Se crea al guardar, justo antes de subir su primer documento. Si se deja la tanda o se elige otro antes de guardar, no queda un tipo vacío. Si el tipo se crea pero su documento no llega a subirse, sí queda: al repetir se usa ese, y si no, se borra en Configuración › Tipos.
+- Si ya hay uno con ese nombre, lo dice y usa ese. No cuentan las mayúsculas, las tildes, los espacios ni los signos.
+- Si no se puede crear, su archivo dice por qué, los demás se guardan, y se puede repetir.
+- Lo crea `tipo_documento_para`, en la base de datos, con un identificador legible como `memoria-tecnica`. Es el que va en el nombre del archivo en el repositorio.
 
 ## Informe de huecos
 
@@ -202,7 +212,8 @@ Quién trabaja en el edificio: empresas mantenedoras, guardas, técnicos y otros
 Los que se eligen al subir un archivo. La lista va por orden alfabético, con cuántos documentos tiene cada tipo, también los de la Papelera.
 
 - **De serie:** valen para cualquier edificio y no se cambian. En la base de datos no tienen edificio.
-- **Propios del edificio:** se añaden y se renombran. El nombre no repite el de otro tipo, tampoco el de uno de serie, aunque cambien las tildes o las mayúsculas: al subir un documento no se distinguirían.
+- **Propios del edificio:** se añaden y se renombran. El nombre no repite el de otro tipo, tampoco el de uno de serie, aunque cambien las tildes, las mayúsculas, los espacios o los signos: al subir un documento no se distinguirían.
+- **Su identificador es legible**, como `memoria-tecnica`, porque va en el nombre de sus archivos. Lo pone `tipo_documento_para`, igual que al subir (#137). Al renombrar un tipo no cambia. Los que se crearon antes tienen un UUID y se quedan con él.
 - **Borrar:** solo un tipo propio sin documentos. Lo comprueba también la base de datos.
 
 ### Usuarios
@@ -312,7 +323,7 @@ Después, añade la dirección pública a las Redirect URLs de Supabase.
 | Archivo | Qué hace |
 |---|---|
 | `index.html` | La página. Carga `src/main.tsx` |
-| `vite.config.ts` | Configura Vite y la PWA: nombre, colores e iconos |
+| `vite.config.ts` | Configura Vite y la PWA: nombre, colores e iconos. Deja que `npm run dev` lea las reglas de los nombres, que están en `supabase/functions/_compartido` |
 | `src/main.tsx` | Arranca la aplicación y conecta con Supabase |
 | `src/configuracion.ts` | Lee la dirección y la clave pública, y rechaza la clave de servicio |
 | `src/App.tsx` | Decide qué pantalla toca según haya sesión o no |

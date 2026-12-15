@@ -48,7 +48,7 @@ Con una **hoja de tipo** delante de cada grupo, no hay que escribir el tipo fila
 - Lo que va delante de la primera hoja de tipo se queda sin tipo.
 - El tipo no pasa de un PDF al siguiente. Si el montón se escanea en varios PDF, cada uno empieza con su hoja de tipo.
 - Si una hoja de tipo sale tan sucia que no se lee, el programa no corta por ella, y lo de detrás se lleva el tipo anterior. Al acabar, `preparar` dice cuántos PDF ha creado: si son menos que tus documentos, falta alguna hoja. Revisa siempre la columna `tipo`.
-- **De momento, `importar` solo admite el identificador del tipo.** Hasta que admita también el nombre (#137), crea la hoja con él, como `--tipo contrato-mantenimiento`, o cámbialo en el listado.
+- El nombre no tiene que estar ya en el Libro. Si no está, `importar` lo enseña como tipo nuevo y lo crea si se lo pides: ver [Tipos de documento nuevos](#tipos-de-documento-nuevos).
 
 ### Qué hace
 
@@ -166,6 +166,7 @@ Qué hace:
 - Avisa en `aviso` de lo que no es PDF y de lo que pasa de 100 MB, que GitHub no admite.
 - Avisa en `aviso` de los originales que ya pasaron por `preparar`: hay que cargar los PDF que salieron de ellos. `importar` no los carga.
 - Si el listado ya existe, conserva lo rellenado y añade solo los archivos nuevos.
+- Acaba con un resumen de todo el listado, por tipo: `Por tipo: certificado 12 · informe 8 · sin tipo 40`. Así se ve cuánto falta por clasificar.
 - No entra en las carpetas `[en-el-libro]`: lo de dentro ya está en el Libro. Sus filas cuentan como cargadas, no como desaparecidas.
 - No cambia ni mueve ningún archivo.
 
@@ -211,11 +212,12 @@ Escribe estas rutas en PowerShell. En Git Bash las barras `\\` del principio se 
 Carga en el Libro los documentos marcados con `si` en el listado.
 
 ```bash
-npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--no-mover] [--simular]
+npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--crear-tipos] [--no-mover] [--simular]
 ```
 
 - `--repo` es la dirección del repositorio privado del edificio en GitHub, por ejemplo `https://github.com/<organización>/<edificio>.git`. No hace falta tenerlo clonado. Tiene que ser el repositorio que el Libro tiene apuntado para ese edificio. Si es otro, o si el edificio no tiene ninguno apuntado, `importar` se para antes de escribir nada.
 - Cada archivo se busca en su `ruta_original`, que es la ruta completa. Una ruta relativa, como en el listado de ejemplo, cuenta desde la carpeta del listado.
+- `--crear-tipos` crea los tipos de documento del listado que no están en el Libro. Sin él, si hay alguno, los enseña y se para. Ver [Tipos de documento nuevos](#tipos-de-documento-nuevos).
 - `--no-mover` deja los originales donde están. Sin él, lo ya cargado se aparta a `[en-el-libro]` (ver abajo).
 - `--simular` comprueba todo y no escribe ni mueve nada. Con `--simular` no hace falta `--repo`.
 
@@ -236,14 +238,34 @@ Copia `.env.ejemplo` como `.env` y rellénalo: la dirección del proyecto de Sup
 ### Qué hace, en orden
 
 1. **Comprueba toda la hoja.** Tipo, título, fechas, instalaciones, y que cada archivo sigue en su sitio y no ha cambiado. Muestra todos los errores juntos, con su número de fila. Con un solo error no escribe nada.
-2. **Abre una copia temporal del repositorio.** Es parcial: de los documentos que ya hay en el repositorio no baja ninguno.
-3. **Reparte lo marcado en envíos** de como mucho 500 MB, en el orden del listado. GitHub no acepta más de 2 GB de una vez, y la documentación de un edificio puede pasar de eso. Si cabe todo en uno, es un solo envío, como antes.
-4. **Sube cada envío por separado.** Copia sus archivos a la copia temporal, en `documentos/AAAA/<fecha>_<tipo>_<descripción>_<id>.ext`, hace un commit y lo sube. El año es el de la fecha del documento. El nombre es el mismo que pone la función de archivos al subir desde la web: ver «Cómo se llaman los archivos» en el [README de las funciones](../supabase/functions/README.md). Los originales solo se leen.
-5. **Crea las fichas de ese envío** en Supabase con `registrar_documento`, antes de pasar al siguiente. Cada ficha guarda en `commit_sha` el commit de su envío.
-6. **Borra la copia temporal**, también si algo ha fallado, y muestra un resumen: cargados, saltados, con error y, si la subida se ha cortado, sin subir.
-7. **Aparta lo cargado a `[en-el-libro]`**, salvo con `--no-mover`. Ver el apartado siguiente.
+2. **Crea los tipos nuevos**, si los hay y se ha puesto `--crear-tipos`. Va antes de subir nada porque el tipo forma parte del nombre del archivo.
+3. **Abre una copia temporal del repositorio.** Es parcial: de los documentos que ya hay en el repositorio no baja ninguno.
+4. **Reparte lo marcado en envíos** de como mucho 500 MB, en el orden del listado. GitHub no acepta más de 2 GB de una vez, y la documentación de un edificio puede pasar de eso. Si cabe todo en uno, es un solo envío, como antes.
+5. **Sube cada envío por separado.** Copia sus archivos a la copia temporal, en `documentos/AAAA/<fecha>_<tipo>_<descripción>_<id>.ext`, hace un commit y lo sube. El año es el de la fecha del documento. El nombre es el mismo que pone la función de archivos al subir desde la web: ver «Cómo se llaman los archivos» en el [README de las funciones](../supabase/functions/README.md). Los originales solo se leen.
+6. **Crea las fichas de ese envío** en Supabase con `registrar_documento`, antes de pasar al siguiente. Cada ficha guarda en `commit_sha` el commit de su envío.
+7. **Borra la copia temporal**, también si algo ha fallado, y muestra un resumen: cargados, saltados, con error y, si la subida se ha cortado, sin subir.
+8. **Aparta lo cargado a `[en-el-libro]`**, salvo con `--no-mover`. Ver el apartado siguiente.
 
 **Si la subida se corta a mitad** (se va la red, GitHub no responde), lo de los envíos anteriores ya está en el repositorio y con su ficha. Repite la misma orden: lo ya subido no se vuelve a subir ni se duplica, y sigue con lo que falta.
+
+### Tipos de documento nuevos
+
+Los documentos reales traen tipos que no están en la lista. No hace falta crearlos antes en Configuración: escribe su nombre en la columna `tipo`, como quieras que se vea en la aplicación.
+
+`importar` enseña los que no encuentra, con sus documentos, sus filas y el tipo al que se parecen, por si es una errata:
+
+```text
+Tipos de documento que no están en el Libro:
+  Contrato mantenimiento: 1 documento (fila 6). ¿Querías decir «Contrato de mantenimiento»?
+  Memoria técnica: 2 documentos (filas 4, 5)
+```
+
+- **Si es una errata**, corrígela en el listado.
+- **Si el tipo es nuevo de verdad**, repite la orden con `--crear-tipos`. Los crea todos, también los que se parecen a otro: corrige antes las erratas.
+- Sin `--crear-tipos` no se crea ni se sube nada. Con `--simular` tampoco, pero se ven igual: pásalo primero.
+- «Memoria técnica» y «MEMORIA TECNICA» son el mismo tipo. Se crea con el nombre de la primera fila que lo lleva.
+- El identificador lo pone la base de datos, con `tipo_documento_para`: `memoria-tecnica`. Es el que va en el nombre del archivo.
+- Si la subida falla después, los tipos ya creados se quedan. Al repetir la orden, los encuentra y no los crea otra vez.
 
 ### Lo cargado se aparta a `[en-el-libro]`
 
@@ -275,14 +297,14 @@ Si el programa se cierra a la fuerza a mitad de la subida (se cierra la ventana 
 | Columna | Qué vale |
 |---|---|
 | `incluir` | `si` para cargar la fila. `no` o vacío para dejarla fuera |
-| `tipo` | El identificador de un tipo de documento, como `certificado` o `contrato-mantenimiento` |
+| `tipo` | El nombre de un tipo de documento, como `Contrato de mantenimiento`, o su identificador, como `contrato-mantenimiento`. En el nombre dan igual las mayúsculas y las tildes. Si no está en el Libro, es un tipo nuevo |
 | `titulo` | Obligatorio |
 | `fecha` | Obligatoria. `2026-03-10` o `10/03/2026` |
 | `emisor` | Opcional |
 | `instalaciones` | Opcional. El tipo de la instalación (`electricidad`) o su nombre. Varias, separadas por comas |
 | `caduca` | Opcional. No puede ser anterior a `fecha` |
 
-Si un valor no vale, el error dice cuáles valen.
+Si una instalación no vale, el error dice cuáles valen. Si hay tipos nuevos, `importar` dice también cuáles están ya.
 
 ### Se puede repetir
 
@@ -308,9 +330,10 @@ npm run tipos   # comprobación de tipos de TypeScript
 | `src/escanear.ts` | La orden `escanear` |
 | `src/importar.ts` | La orden `importar` |
 | `src/comprobar.ts` | Comprueba el listado antes de escribir nada |
+| `src/tipos.ts` | Encuentra un tipo de documento por su identificador o su nombre, y propone los que se parecen a uno nuevo |
 | `src/repositorio.ts` | Sube los archivos al repositorio del edificio desde una copia temporal |
 | `src/direccion.ts` | Comprueba que la carga va al repositorio del edificio y no a otro |
-| `src/supabase.ts` | Inicia sesión, lee el edificio y registra los documentos |
+| `src/supabase.ts` | Inicia sesión, lee el edificio, crea los tipos nuevos y registra los documentos |
 | `src/uuid.ts` | Calcula el identificador de cada documento |
 | `src/listado.ts` | Construye las filas y une el listado anterior con el nuevo |
 | `src/archivos.ts` | Busca archivos y calcula su huella |

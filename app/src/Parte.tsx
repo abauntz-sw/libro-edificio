@@ -351,9 +351,18 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
             </div>
           </section>
 
-          <label className="campo">Cuéntalo en una frase
-            <textarea value={b.descripcion} onChange={e => cambiar({ descripcion: e.target.value })} />
-          </label>
+          <div className="pila" style={{ gap: 4 }}>
+            <label className="campo">Cuéntalo en una frase
+              <textarea value={b.descripcion} aria-describedby={b.tipo === 'elemento-nuevo' ? 'ayuda-elemento' : undefined}
+                onChange={e => cambiar({ descripcion: e.target.value })} />
+            </label>
+            {/* Se pide, pero no es obligatorio: no todo lo que se instala tiene placa (#150). */}
+            {b.tipo === 'elemento-nuevo' && (
+              <p id="ayuda-elemento" className="suave peq">
+                Pon la marca, el modelo y el número de serie, y añade una foto de la placa de características.
+              </p>
+            )}
+          </div>
 
           {/* Las empresas comparten código: el técnico, a la vista y obligatorio. Para los demás, plegado con lo opcional. */}
           {empresa && <CampoTecnico campo={campos.tecnico} valor={b.tecnico} obligatorio cambiar={tecnico => cambiar({ tecnico })} />}

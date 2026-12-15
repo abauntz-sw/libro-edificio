@@ -4,7 +4,7 @@ import { medidas } from '../src/fotos.ts'
 import {
   type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
   type FilaParte, formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, leerHoras, leerMateriales, loQueLleva,
-  mueveRevision, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
+  mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
 const guarda = 'c-guarda'
@@ -25,10 +25,11 @@ describe('tiposDe', () => {
     expect(tiposDe('guarda')).toEqual(['comprobacion', 'incidencia'])
   })
   it('una empresa no registra comprobaciones ni incidencias', () => {
-    expect(tiposDe('empresa')).toEqual(['preventivo', 'correctivo', 'inspeccion', 'urgencia'])
+    expect(tiposDe('empresa')).toEqual(['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'elemento-nuevo'])
   })
   it('la administración, todos; la consulta, ninguno', () => {
-    expect(tiposDe('admin')).toHaveLength(6)
+    expect([...tiposDe('admin')].sort()).toEqual(Object.keys(NOMBRE_TIPO).sort())
+    expect(tiposDe('admin')).toHaveLength(7)
     expect(tiposDe('consulta')).toEqual([])
   })
 })
@@ -214,6 +215,7 @@ describe('certificado', () => {
   })
   it('su título dice qué se hizo y dónde, en 200 letras como mucho', () => {
     expect(tituloCertificado('correctivo', 'Calefacción')).toBe('Certificado: reparación en Calefacción')
+    expect(tituloCertificado('elemento-nuevo', 'Calefacción')).toBe('Certificado: elemento nuevo en Calefacción')
     expect(tituloCertificado('preventivo', 'x'.repeat(300))).toHaveLength(200)
   })
   it('solo vale un PDF', async () => {

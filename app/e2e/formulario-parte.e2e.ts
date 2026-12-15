@@ -1,6 +1,7 @@
 // Issue #97: el formulario de parte recoge la fecha, el técnico, las horas y los materiales, sin dejar de ser rápido.
 // Que una empresa no pueda registrar un parte sin técnico lo comprueba también la base de datos (comprobar.mjs).
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { fechaCorta } from '../src/archivo.ts'
 import { hoyLocal, sumarMeses } from '../src/parte.ts'
 import { abrir, elegirDonde, instalacionElegida, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
 
@@ -121,6 +122,37 @@ test('una empresa no puede enviar un parte sin técnico: se le dice y se le llev
   await enviar(page)
   await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
   expect([...supabase.partes.values()][0]).toMatchObject({ tecnico: 'Técnico de Ejemplo', horas: null, materiales: [], fecha: hoy })
+})
+
+test('una empresa registra un elemento nuevo: se le piden los datos de la placa, y sale con su nombre', async ({ page, context }) => {
+  await registrarComo(page, context, 'empresa')
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  const frase = page.getByLabel('Cuéntalo en una frase')
+  await page.getByRole('button', { name: 'Reparación' }).click()
+  await expect(page.getByText(/número de serie/)).toBeHidden()
+  await page.getByRole('button', { name: 'Elemento nuevo' }).click()
+  await expect(frase).toHaveAccessibleDescription(
+    'Pon la marca, el modelo y el número de serie, y añade una foto de la placa de características.')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await frase.fill('Bomba de circulación nueva: marca Ficticia, modelo B-1, serie 0001.')
+  await tecnico(page).fill('Técnico de Ejemplo')
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ tipo: 'elemento-nuevo', tecnico: 'Técnico de Ejemplo' })
+
+  // En la lista de Partes y en su ficha.
+  await irA(page, 'Partes')
+  const fila = page.getByRole('list', { name: 'Partes' }).getByRole('listitem').filter({ hasText: 'Bomba de circulación nueva' })
+  await expect(fila).toContainText('Elemento nuevo')
+  await fila.getByRole('button').first().click()
+  await expect(page.getByRole('heading', { name: `Elemento nuevo del ${fechaCorta(hoy)}` })).toBeVisible()
+})
+
+test('la guarda no puede elegir «Elemento nuevo»', async ({ page, context }) => {
+  await registrarComo(page, context, 'guarda')
+  await expect(page.getByRole('button', { name: 'Incidencia' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Elemento nuevo' })).toHaveCount(0)
 })
 
 test('una fecha posterior a hoy o unas horas que no son un número no se envían', async ({ page, context }) => {

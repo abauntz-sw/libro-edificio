@@ -187,6 +187,94 @@ test('lo que pasa con un documento no afecta a la ficha de otro', async ({ page,
   await expect(page.getByRole('article', { name: 'Ficha de Revisión anual de extintores' })).toBeVisible()
 })
 
+/** Deja en espera lo que cumpla la condición. Al llamar a lo que devuelve, falla: así da tiempo a abrir otra ficha. */
+async function loQueFalla(context: BrowserContext, cuales: (url: URL, metodo: string) => boolean, json: object) {
+  let fallar = () => {}
+  const espera = new Promise<void>(seguir => { fallar = seguir })
+  await context.route(`${SUPABASE}/**`, async ruta => {
+    if (!cuales(new URL(ruta.request().url()), ruta.request().method())) return ruta.fallback()
+    await espera
+    await ruta.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json })
+  })
+  return fallar
+}
+const papeleraQueFalla = (context: BrowserContext) =>
+  loQueFalla(context, (_url, metodo) => metodo === 'PATCH', { code: 'P0001', message: 'fallo de prueba', details: null, hint: null })
+const NO_ENVIADO = 'No se ha podido enviar a la papelera el documento: fallo de prueba'
+
+/** La fila de un documento, con lo que tiene debajo: su aviso y su ficha. */
+const suFila = (page: Page, titulo: string) =>
+  lista(page).getByRole('listitem').filter({ has: page.getByRole('button', { name: new RegExp(titulo) }) })
+
+async function enviarALaPapelera(page: Page, titulo: string) {
+  await lista(page).getByRole('button', { name: new RegExp(titulo) }).click()
+  await page.getByRole('article').getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('article').getByRole('button', { name: 'Sí, a la papelera' }).click()
+}
+
+test('si falla el envío a la papelera con otra ficha ya abierta, el error sale en la fila que falló, no en la otra (#152)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  const fallar = await papeleraQueFalla(context)
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+  const caldera = suFila(page, 'Revisión de la caldera'), extintores = suFila(page, 'Revisión anual de extintores')
+
+  await enviarALaPapelera(page, 'Revisión de la caldera')
+  await lista(page).getByRole('button', { name: /Revisión anual de extintores/ }).click()
+  // Mientras se envía uno no se puede eliminar otro, pero sí descargarlo.
+  await expect(extintores.getByRole('button', { name: 'Eliminar' })).toBeDisabled()
+  await expect(extintores.getByRole('button', { name: 'Descargar' })).toBeEnabled()
+  fallar()
+
+  await expect(caldera.getByRole('alert')).toHaveText(NO_ENVIADO)
+  await expect(extintores.getByRole('alert')).toHaveCount(0)
+  await expect(cuenta(page)).toHaveText('4 documentos')
+  // La otra sigue abierta, y descargar su archivo no se lleva por delante el error de la primera.
+  await expect(extintores.getByRole('button', { name: 'Eliminar' })).toBeEnabled()
+  await Promise.all([page.waitForEvent('download'), extintores.getByRole('button', { name: 'Descargar' }).click()])
+  await expect(caldera.getByRole('alert')).toHaveText(NO_ENVIADO)
+
+  // Al volver a abrir la que falló, se empieza de nuevo: sin el error.
+  await lista(page).getByRole('button', { name: /Revisión de la caldera/ }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('si el documento que falla ya no está en la lista que se ve, el error sale arriba y dice cuál es (#152)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  await supabase.instalar(context)
+  const fallar = await papeleraQueFalla(context)
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+
+  await enviarALaPapelera(page, 'Licencia de actividad')
+  await lista(page).getByRole('button', { name: /Licencia de actividad/ }).click()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.getByLabel('Buscar documentos').fill('caldera')
+  await expect(cuenta(page)).toHaveText('1 documento')
+  fallar()
+  await expect(page.getByRole('alert')).toHaveText(`«Licencia de actividad»: ${NO_ENVIADO}`)
+  // Al quitar la búsqueda, junto a su fila, donde ya no hace falta decir cuál es.
+  await page.getByLabel('Buscar documentos').fill('')
+  await expect(suFila(page, 'Licencia de actividad').getByRole('alert')).toHaveText(NO_ENVIADO)
+  await expect(page.getByRole('alert')).toHaveCount(1)
+})
+
+test('si la descarga falla con la ficha ya cerrada, también se dice (#152)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('guarda')
+  await supabase.instalar(context)
+  const fallar = await loQueFalla(context, url => url.pathname === '/functions/v1/archivos', { error: 'No se encuentra ese documento.' })
+  await abrir(page)
+  await page.getByRole('button', { name: 'Archivo' }).click()
+  const licencia = suFila(page, 'Licencia de actividad')
+  await lista(page).getByRole('button', { name: /Licencia de actividad/ }).click()
+  await licencia.getByRole('button', { name: 'Descargar' }).click()
+  await licencia.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  fallar()
+  await expect(licencia.getByRole('alert')).toHaveText('No se encuentra ese documento.')
+})
+
 test('sin red, al eliminar o recuperar pide probar otra vez, sin hablar de un botón que no está', async ({ page, context }) => {
   supabase = new SupabaseFalso('admin')
   supabase.documentos.find(d => d.id === 'd-licencia')!.eliminado_en = new Date().toISOString()

@@ -1,6 +1,7 @@
 // importar: carga en el Libro los documentos marcados con «si» en el listado.
-// Uso: npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--no-mover] [--simular]
+// Uso: npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--crear-tipos] [--no-mover] [--simular]
 // Primero comprueba toda la hoja. Si hay un solo error, no escribe nada.
+// Los tipos de documento que no están en el Libro los enseña, y solo los crea con --crear-tipos (#137).
 // No deja copias en el equipo: sube los archivos desde una carpeta temporal que se borra al terminar.
 // Al final aparta lo ya cargado a una subcarpeta [en-el-libro], salvo con --no-mover. Ver en-el-libro.ts.
 
@@ -15,9 +16,10 @@ import { comprobarRepositorio } from './direccion.ts'
 import { apartarCargadas } from './en-el-libro.ts'
 import { COLUMNAS } from './listado.ts'
 import { comprobarArchivos, conCopiaTemporal, repartirEnEnvios, subirPorEnvios } from './repositorio.ts'
-import { cargarCatalogo, conectar, iniciarSesion, registrar } from './supabase.ts'
+import { cargarCatalogo, conectar, crearTipo, iniciarSesion, registrar } from './supabase.ts'
+import { contarTiposNuevos } from './tipos.ts'
 
-const USO = 'Uso: npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--no-mover] [--simular]'
+const USO = 'Uso: npm run importar -- --listado listado.csv --repo <dirección-del-repositorio> [--crear-tipos] [--no-mover] [--simular]'
 
 /** Lee un dato de la configuración (archivo .env) y avisa si falta. */
 function configuracion(nombre: string): string {
@@ -41,6 +43,7 @@ async function principal(): Promise<void> {
       listado: { type: 'string' },
       repo: { type: 'string' },
       simular: { type: 'boolean', default: false },
+      'crear-tipos': { type: 'boolean', default: false },
       'no-mover': { type: 'boolean', default: false },
     },
   })
@@ -61,17 +64,29 @@ async function principal(): Promise<void> {
   if (repo) comprobarRepositorio(repo, catalogo.repositorio)
 
   // 1. Comprobar toda la hoja, sin escribir nada.
-  const { documentos, yaCargadas, noIncluidas, errores } = comprobarListado(filas, catalogo)
+  const primera = comprobarListado(filas, catalogo)
+  const { yaCargadas, noIncluidas, tiposNuevos, errores } = primera
+  let { documentos } = primera
   const archivos = await comprobarArchivos(documentos, origen)
   const todos: ErrorFila[] = [...errores, ...archivos.errores].sort((a, b) => a.fila - b.fila)
 
+  if (tiposNuevos.length > 0) {
+    console.log('Tipos de documento que no están en el Libro:')
+    for (const linea of contarTiposNuevos(tiposNuevos)) console.log(`  ${linea}`)
+    console.log(`Los que ya están: ${catalogo.tipos.map(t => t.nombre).join(', ')}.`)
+  }
   if (todos.length > 0) {
     for (const e of todos) console.error(`Fila ${e.fila}: ${e.mensaje}`)
     throw new Error(`Hay ${todos.length} errores. No se ha escrito nada.`)
   }
 
+  const faltaCrear = tiposNuevos.length > 0 && !values['crear-tipos']
+  const comoSeguir = 'Si los tipos nuevos están bien escritos, añade --crear-tipos a la orden. Si no, corrige la columna tipo del listado.'
+  if (faltaCrear && !simular) throw new Error(`${comoSeguir} No se ha escrito nada.`)
+
   console.log(`Listado correcto: ${documentos.length} para cargar, ${yaCargadas.length} ya estaban en el Libro, ${noIncluidas} sin incluir.`)
   if (simular || !repo) {
+    if (faltaCrear) console.log(comoSeguir)
     console.log('Simulación: no se ha escrito nada.')
     return
   }
@@ -90,7 +105,19 @@ async function principal(): Promise<void> {
     return
   }
 
-  // 2. Subir los archivos desde una copia temporal del repositorio, que se borra al acabar.
+  // 2. Crear los tipos nuevos y comprobar otra vez el listado: ahora cada documento lleva el identificador de su tipo.
+  if (tiposNuevos.length > 0) {
+    for (const { nombre } of tiposNuevos) {
+      const tipo = await crearTipo(cliente, nombre)
+      catalogo.tipos.push(tipo)
+      console.log(`Tipo nuevo: ${nombre} (${tipo.id}).`)
+    }
+    const segunda = comprobarListado(filas, catalogo)
+    if (segunda.tiposNuevos.length > 0) throw new Error('Los tipos nuevos no han quedado bien creados. No se ha subido ningún documento.')
+    documentos = segunda.documentos
+  }
+
+  // 3. Subir los archivos desde una copia temporal del repositorio, que se borra al acabar.
   //    Van en envíos de como mucho 500 MB, con un commit y un push cada uno: GitHub no acepta un push de más de 2 GB.
   const tamano = (doc: Documento) => archivos.bytes.get(doc.fila) ?? 0
   const envios = repartirEnEnvios(documentos, tamano)
@@ -99,7 +126,7 @@ async function principal(): Promise<void> {
     console.log(`Son ${megas} MB: se suben en ${envios.length} envíos.`)
   }
 
-  // 3. Crear las fichas de cada envío en cuanto está subido. Así, si la subida se corta a mitad,
+  // 4. Crear las fichas de cada envío en cuanto está subido. Así, si la subida se corta a mitad,
   //    lo ya subido tiene su ficha. Puede quedar un archivo sin ficha, pero nunca una ficha sin archivo.
   const cargados: number[] = []
   const fallos: ErrorFila[] = []
@@ -126,7 +153,7 @@ async function principal(): Promise<void> {
     + `${sinSubir > 0 ? `, ${sinSubir} sin subir` : ''}.`)
   for (const e of fallos) console.error(`Fila ${e.fila}: ${e.mensaje}`)
 
-  // 4. Apartar lo que ya está en el Libro: lo recién cargado sin error y lo que ya estaba. Lo demás se queda.
+  // 5. Apartar lo que ya está en el Libro: lo recién cargado sin error y lo que ya estaba. Lo demás se queda.
   await apartarAlFinal([...cargados, ...yaCargadas.map(y => y.fila)])
   if (corte) throw new Error(`${corte}\nLa subida se ha cortado. Repite la orden: lo ya subido no se duplica.`)
   if (fallos.length > 0) throw new Error('Corrige los errores y repite la orden: lo ya cargado no se duplica.')

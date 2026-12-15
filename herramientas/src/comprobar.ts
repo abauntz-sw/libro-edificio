@@ -1,9 +1,10 @@
 // Comprueba el listado antes de escribir nada. No toca el disco ni la base de datos:
 // recibe las filas y lo que ya hay en el edificio, y dice qué se cargaría y qué está mal.
 
-import { rutaDocumento } from '../../supabase/functions/_compartido/nombres.ts'
+import { cortar, limpiar, rutaDocumento } from '../../supabase/functions/_compartido/nombres.ts'
 import type { Fila } from './csv.ts'
 import { AVISO_PREPARADO } from './listado.ts'
+import { buscarTipo, nombreDeTipo, noValeComoTipo, parecidos, type TipoDocumento, type TipoNuevo } from './tipos.ts'
 import { idDocumento } from './uuid.ts'
 
 export interface Instalacion { id: string; nombre: string; tipo_id: string }
@@ -11,8 +12,8 @@ export interface Instalacion { id: string; nombre: string; tipo_id: string }
 /** Lo que hace falta saber del edificio para comprobar un listado. */
 export interface Catalogo {
   edificioId: string
-  /** Identificadores de los tipos de documento admitidos. */
-  tipos: string[]
+  /** Los tipos de documento que hay: primero los de serie y después los del edificio. */
+  tipos: TipoDocumento[]
   instalaciones: Instalacion[]
   /** Huellas de los documentos que ya tiene el edificio. */
   huellas: Set<string>
@@ -22,6 +23,7 @@ export interface Catalogo {
 export interface Documento {
   fila: number
   id: string
+  /** El identificador del tipo. Si el tipo es nuevo, uno provisional: ver `tiposNuevos`. */
   tipo: string
   titulo: string
   fecha: string
@@ -42,6 +44,11 @@ export interface Comprobacion {
   /** Filas marcadas con «si» cuyo archivo ya está en el Libro. */
   yaCargadas: { fila: number; titulo: string }[]
   noIncluidas: number
+  /**
+   * Los tipos que llevan los documentos y no están en el Libro. Su identificador lo pone la base de datos al crearlos,
+   * y va en el nombre del archivo: tras crearlos hay que comprobar otra vez el listado, antes de subir nada.
+   */
+  tiposNuevos: TipoNuevo[]
   errores: ErrorFila[]
 }
 
@@ -87,8 +94,16 @@ export function buscarInstalaciones(texto: string, instalaciones: Instalacion[])
  * El número es el que se ve en la hoja de cálculo: la fila 1 son los títulos.
  */
 export function comprobarListado(filas: Fila[], catalogo: Catalogo): Comprobacion {
-  const resultado: Comprobacion = { documentos: [], yaCargadas: [], noIncluidas: 0, errores: [] }
+  const resultado: Comprobacion = { documentos: [], yaCargadas: [], noIncluidas: 0, tiposNuevos: [], errores: [] }
   const filaDeHuella = new Map<string, number>()
+
+  /** Apunta la fila en su tipo nuevo. «Memoria técnica» y «MEMORIA TECNICA» son el mismo. */
+  function apuntarTipoNuevo(texto: string, fila: number) {
+    const nombre = nombreDeTipo(texto)
+    const yaEsta = resultado.tiposNuevos.find(t => limpiar(t.nombre) === limpiar(nombre))
+    if (yaEsta) yaEsta.filas.push(fila)
+    else resultado.tiposNuevos.push({ nombre, filas: [fila], parecidos: parecidos(nombre, catalogo.tipos) })
+  }
 
   filas.forEach((datos, indice) => {
     const fila = indice + 2
@@ -115,9 +130,12 @@ export function comprobarListado(filas: Fila[], catalogo: Catalogo): Comprobacio
     if (catalogo.huellas.has(sha256)) { resultado.yaCargadas.push({ fila, titulo }); return }
 
     const antes = resultado.errores.length
-    const tipo = normalizar(datos.tipo ?? '')
-    if (tipo === '') error('falta el tipo')
-    else if (!catalogo.tipos.includes(tipo)) error(`el tipo «${datos.tipo}» no existe. Valen: ${[...catalogo.tipos].sort().join(', ')}`)
+    const textoTipo = datos.tipo ?? ''
+    const conocido = buscarTipo(textoTipo, catalogo.tipos)
+    const noVale = conocido ? '' : noValeComoTipo(textoTipo)
+    if (noVale) error(noVale)
+    else if (!conocido) apuntarTipoNuevo(textoTipo, fila)
+    const tipo = conocido?.id ?? cortar(limpiar(textoTipo))
 
     if (titulo === '') error('falta el título')
 

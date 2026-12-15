@@ -5,10 +5,10 @@ import { Accion, Acciones, Hoja, useConBarra } from './Acciones.tsx'
 import {
   type Agrupar, aPapelera, bajarDocumento, buscar, type Caducidad, caducidad, type Catalogo, type Documento, enGrupo,
   fechaCorta as fecha, grupos, guardarPdf, hoy, leerCatalogo, leerDocumentos, mensajeError as sinConexion, nombresInstalaciones,
-  pideAtencion, SIN_RED, textoCaducidad,
+  pideAtencion, textoCaducidad,
 } from './archivo.ts'
 import { enSuSitio } from './fichas.ts'
-import { Fila, useFicha } from './Fila.tsx'
+import { Aviso, Fila, useFicha } from './Fila.tsx'
 
 type Carga =
   | { paso: 'cargando' }
@@ -107,20 +107,27 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
   /** Cualquier cambio de búsqueda o de grupo vuelve a los primeros de la lista. */
   const desdeArriba = <T,>(poner: (valor: T) => void) => (valor: T) => { poner(valor); setMostrar(DE_UNA_VEZ) }
 
-  /** Tras mandarlo a la papelera, se quita de la lista, y el aviso sale en su sitio. */
-  function enviado(d: Documento) {
-    const donde = enSuSitio(visibles.map(v => v.id), d.id)
+  /** Lo manda a la papelera. Si sale bien, se quita de la lista, y el aviso sale en su sitio. Si falla, sigue en ella (#152). */
+  const eliminar = (d: Documento) => ficha.hacer(async () => {
+    await aPapelera(supabase, d.id, acceso.id ?? null)
     // Con lo que haya en este momento, no con lo que había al pulsar: entretanto puede haber cambiado.
     setCarga(c => c.paso === 'listo' ? { ...c, documentos: c.documentos.filter(x => x.id !== d.id) } : c)
-    ficha.terminar(`«${d.titulo}» está en la papelera. Se puede recuperar desde allí.`, donde, d.id)
+  }, `«${d.titulo}» está en la papelera. Se puede recuperar desde allí.`, enSuSitio(visibles.map(v => v.id), d.id))
+
+  /** Lo que se dice arriba de la lista: lo que no es de ninguna fila que se vea. Si es un error, dice de qué documento. */
+  function arriba() {
+    const h = ficha.hechoFueraDe(visibles.map(v => v.id))
+    const suyo = h?.fallo && listo?.documentos.find(d => d.id === h.fila)
+    return suyo ? { ...h, texto: `«${suyo.titulo}»: ${h.texto}` } : h
   }
 
   const fichaDe = (d: Documento, ref?: Ref<HTMLElement>) => listo && (
-    // key: cada documento estrena su ficha, sin el error ni la espera del anterior.
+    // key: cada documento estrena su ficha, sin la espera del anterior. Su error lo lleva useFicha.
     <Ficha
       key={d.id} ref={ref}
-      supabase={supabase} acceso={acceso} documento={d} catalogo={listo.catalogo} dia={dia} completo={listo.completo}
-      cerrar={ficha.cerrar} enviado={() => enviado(d)}
+      acceso={acceso} documento={d} catalogo={listo.catalogo} dia={dia} error={ficha.error}
+      eliminable={listo.completo && !ficha.ocupado} cerrar={ficha.cerrar} eliminar={() => eliminar(d)}
+      descargar={() => ficha.intentar(async () => guardarPdf(await bajarDocumento(supabase, d.id), d.nombreOriginal))}
     />
   )
 
@@ -211,8 +218,8 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
               </span>
             </div>
 
-            {/* El aviso de un documento que no estaba en la lista sale donde estaba su ficha. */}
-            {ficha.hecho && <p className="hecho" role="status">{ficha.hecho.texto}</p>}
+            {/* El aviso de un documento que no está en la lista que se ve sale donde estaba su ficha. */}
+            <Aviso hecho={arriba()} />
 
             {/* Un documento abierto que no está en la lista: su ficha va encima de ella. */}
             {documento && !enLista && fichaDe(documento, suelta)}
@@ -245,42 +252,27 @@ export function Archivo({ supabase, acceso, inicial = '', enfocar = false, caduc
 }
 
 /** La ficha de un documento: sus datos, la descarga y, para la administración, la papelera. */
-function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, cerrar, enviado }: {
-  ref?: Ref<HTMLElement>; supabase: SupabaseClient; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
-  /** Ya han llegado todos los documentos. */
-  completo: boolean
-  cerrar: () => void; enviado: () => void
+function Ficha({ ref, acceso, documento: d, catalogo, dia, error, eliminable, cerrar, eliminar, descargar }: {
+  ref?: Ref<HTMLElement>; acceso: Acceso; documento: Documento; catalogo: Catalogo; dia: string
+  /** Por qué no se ha podido descargar o eliminar. */
+  error: string
+  /** Ya han llegado todos los documentos, y no se está enviando ninguno a la papelera. */
+  eliminable: boolean
+  cerrar: () => void; eliminar: () => Promise<void>; descargar: () => Promise<void>
 }) {
+  // Lo que está haciendo esta ficha. Descargar no espera a lo que se haga en otra.
   const [ocupado, setOcupado] = useState<'' | 'bajando' | 'borrando'>('')
   const [confirmar, setConfirmar] = useState(false)
-  const [error, setError] = useState('')
   const c = caducidad(d.caduca, dia)
   const instalaciones = nombresInstalaciones(d, catalogo)
   const conBarra = useConBarra()
   const esAdmin = acceso.perfil === 'admin'
 
-  async function descargar() {
-    setOcupado('bajando')
-    setError('')
-    try {
-      guardarPdf(await bajarDocumento(supabase, d.id), d.nombreOriginal)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setOcupado('')
-    }
-  }
-
-  async function eliminar() {
-    setOcupado('borrando')
-    setError('')
-    try {
-      await aPapelera(supabase, d.id, acceso.id ?? null)
-      enviado()
-    } catch (e) {
-      setError(sinConexion(e as Error, SIN_RED))
-      setOcupado('')
-    }
+  /** Las dos dicen su error, si fallan: aquí solo se espera a que acaben. */
+  async function esperar(que: 'bajando' | 'borrando', accion: () => Promise<void>) {
+    setOcupado(que)
+    await accion()
+    setOcupado('')
   }
 
   return (
@@ -299,19 +291,20 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
       </dl>
       {error && <p className="error" role="alert">{error}</p>}
       {/* Solo la administración manda a la papelera. La base de datos lo comprueba igualmente.
-          Mientras siguen llegando documentos no se puede: el eliminado reaparecería y otro se saltaría. */}
+          Mientras siguen llegando documentos no se puede: el eliminado reaparecería y otro se saltaría.
+          Mientras se envía otro, tampoco: se dice el error de uno, y con dos a la vez se perdería el del primero. */}
       {!conBarra && (
         <div className="fila">
-          <button className="btn prim" onClick={descargar} disabled={ocupado !== ''}>
+          <button className="btn prim" onClick={() => esperar('bajando', descargar)} disabled={ocupado !== ''}>
             {ocupado === 'bajando' ? 'Descargando…' : 'Descargar'}
           </button>
           {esAdmin && !confirmar && (
-            <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== '' || !completo}>Eliminar</button>
+            <button className="btn peligro" onClick={() => setConfirmar(true)} disabled={ocupado !== '' || !eliminable}>Eliminar</button>
           )}
           {esAdmin && confirmar && (
             <>
               <span className="peq">¿Enviar a la papelera?</span>
-              <button className="btn peligro" onClick={eliminar} disabled={ocupado !== ''}>
+              <button className="btn peligro" onClick={() => esperar('borrando', eliminar)} disabled={ocupado !== '' || !eliminable}>
                 {ocupado === 'borrando' ? 'Enviando…' : 'Sí, a la papelera'}
               </button>
               <button className="btn" onClick={() => setConfirmar(false)} disabled={ocupado !== ''}>No</button>
@@ -328,17 +321,17 @@ function Ficha({ ref, supabase, acceso, documento: d, catalogo, dia, completo, c
             <Fragment key="confirmar">
               <Accion icono="cerrar" nombre="No" autoFocus disabled={ocupado !== ''} onClick={() => setConfirmar(false)} />
               <Accion icono="papelera" nombre={ocupado === 'borrando' ? 'Enviando…' : 'Sí, a la papelera'} principal peligro
-                disabled={ocupado !== ''} onClick={eliminar} />
+                disabled={ocupado !== '' || !eliminable} onClick={() => esperar('borrando', eliminar)} />
             </Fragment>
           )
           : (
             <Fragment key="ficha">
               <Accion icono="cerrar" nombre="Cerrar" onClick={cerrar} />
               {esAdmin && (
-                <Accion icono="papelera" nombre="Eliminar" disabled={ocupado !== '' || !completo} onClick={() => setConfirmar(true)} />
+                <Accion icono="papelera" nombre="Eliminar" disabled={ocupado !== '' || !eliminable} onClick={() => setConfirmar(true)} />
               )}
               <Accion icono="descargar" nombre={ocupado === 'bajando' ? 'Descargando…' : 'Descargar'} principal disabled={ocupado !== ''}
-                onClick={descargar} />
+                onClick={() => esperar('bajando', descargar)} />
             </Fragment>
           )}
       </Acciones>

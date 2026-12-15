@@ -18,6 +18,7 @@ Esquema de Supabase (PostgreSQL) del Libro del Edificio.
 | `migrations/20261124000000_parte_sin_fecha_futura.sql` | Rechaza un parte con fecha posterior a mañana, para que un móvil con el reloj mal no deje parada una revisión |
 | `migrations/20261209000000_avisos_con_instalacion.sql` | Cada aviso trae su instalación: la de la revisión, o los nombres de las del documento, con los permisos de quien mira |
 | `migrations/20261214000000_tipo_documento_para.sql` | Añade `tipo_documento_para`: da el tipo de documento con ese nombre y, si no está, lo crea para el edificio |
+| `migrations/20261215000000_elemento_nuevo.sql` | Añade el tipo de parte «Elemento nuevo», para lo que se instala. Lo registran la administración y las empresas |
 | `seed.sql` | Carga un albergue ficticio. Nunca se usa en producción |
 | `tests/comprobar.mjs` | Comprueba el esquema y los permisos de cada perfil |
 | `config.toml` | Configuración de la CLI de Supabase |

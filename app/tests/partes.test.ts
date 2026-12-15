@@ -40,6 +40,12 @@ describe('aParte', () => {
     })
   })
 
+  it('dice quién lo registró, si la administración lo hizo en nombre de una empresa (#151)', () => {
+    expect(aParte(fila({ autor_rol: 'administrador', tecnico: null }), nombres, acceso('guarda')))
+      .toMatchObject({ quien: 'Calor Ficticio SL', registro: 'Administración' })
+    expect(aParte(fila(), nombres, acceso('guarda')).registro).toBeNull()
+  })
+
   it('si no llega el documento del certificado, lo llama «Certificado» y se puede intentar bajar', () => {
     expect(aParte(fila({ certificado_id: 'd1' }), nombres, acceso('guarda')).certificado)
       .toEqual({ id: 'd1', titulo: 'Certificado', nombre: 'certificado.pdf' })

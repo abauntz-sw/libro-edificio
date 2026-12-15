@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import type { Acceso } from '../src/acceso.ts'
 import {
-  type Aviso, avisosDeHoy, cuando, esMio, type FilaParte, leerResumen, type Proxima, proximasDeHoy, quienLoHizo, textoFaltan,
+  type Aviso, avisosDeHoy, cuando, esMio, type FilaParte, leerResumen, type Proxima, proximasDeHoy, quienLoHizo, quienLoRegistro, textoFaltan,
 } from '../src/resumen.ts'
 
 const dia = '2026-12-09'
@@ -94,6 +94,26 @@ describe('quién hizo un parte', () => {
     expect(quienLoHizo(parte({ autor_rol: 'tecnico', empresa_id: 'c-otra' }), empresas, admin)).toBe('Técnico')
     expect(esMio(parte({ autor_id: admin.id }), admin)).toBe(false)
   })
+  it('si la administración lo registró en nombre de una empresa, dice la empresa y quién lo registró (#151)', () => {
+    const admin = acceso('admin')
+    const suyo = parte({ autor_rol: 'administrador', autor_id: admin.id, empresa_id: 'c-calor' })
+    const quien = (p: FilaParte, quienMira: Acceso) => [quienLoHizo(p, empresas, quienMira), quienLoRegistro(p, quienMira)]
+    expect(quien(suyo, admin)).toEqual(['Calor Ficticio SL', 'Tú'])
+    expect(quien({ ...suyo, tecnico: 'Ana Ejemplo' }, admin)).toEqual(['Ana Ejemplo (Calor Ficticio SL)', 'Tú'])
+    expect(quien(suyo, acceso('guarda'))).toEqual(['Calor Ficticio SL', 'Administración'])
+    // A esa empresa le cuenta como suyo. Otra, que no puede leer su nombre, sabe al menos que es de otra.
+    expect(quien(suyo, acceso('empresa'))).toEqual(['Tu empresa', 'Administración'])
+    expect(esMio(suyo, acceso('empresa'))).toBe(true)
+    const deOtra = { ...suyo, empresa_id: 'c-otra' }
+    expect(quien(deOtra, acceso('empresa'))).toEqual(['Otra empresa', 'Administración'])
+  })
+  it('si quien lo registró es quien lo hizo, no se dice dos veces', () => {
+    const admin = acceso('admin')
+    expect(quienLoHizo(parte({ autor_rol: 'administrador', autor_id: admin.id }), empresas, admin)).toBe('Tú')
+    expect(quienLoRegistro(parte({ autor_rol: 'administrador', autor_id: admin.id }), admin)).toBeNull()
+    expect(quienLoRegistro(parte({ autor_rol: 'tecnico', empresa_id: 'c-calor' }), admin)).toBeNull()
+    expect(quienLoRegistro(parte(), admin)).toBeNull()
+  })
 })
 
 describe('textoFaltan', () => {
@@ -168,7 +188,7 @@ describe('leerResumen', () => {
       instalacionId: 'i-calor', instalacion: 'Calefacción y agua caliente',
     }])
     expect(r.partes).toEqual([{
-      id: 'p-1', fecha: '2026-12-01', tipo: 'comprobacion', instalacion: 'Calefacción y agua caliente', quien: 'Tú', mio: true,
+      id: 'p-1', fecha: '2026-12-01', tipo: 'comprobacion', instalacion: 'Calefacción y agua caliente', quien: 'Tú', registro: null, mio: true,
       descripcion: 'Todo bien.',
     }])
     expect(r.faltan).toEqual({ documentos: 3, instalaciones: 2 })

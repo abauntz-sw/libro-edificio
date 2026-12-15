@@ -253,8 +253,11 @@ export class SupabaseFalso {
     const filas = tabla === 'usuarios' ? (url.searchParams.has('auth_id') ? [USUARIOS[this.perfil]] : this.usuarios)
       : tabla === 'instalaciones' ? this.instalaciones
       : tabla === 'avisos' ? this.avisos
-      // Instalaciones pide solo las empresas (rol=eq.mantenedora). Usuarios e Inicio, todos.
-      : tabla === 'contactos' ? this.contactos.filter(c => !url.searchParams.has('rol') || url.searchParams.get('rol') === `eq.${c.rol}`)
+      // Instalaciones pide solo las empresas mantenedoras (rol=eq.mantenedora). Usuarios e Inicio, todos.
+      // El formulario de parte, las empresas y quien mantiene alguna instalación (#151).
+      : tabla === 'contactos' ? this.contactos.filter(c =>
+        (!url.searchParams.has('rol') || url.searchParams.get('rol') === `eq.${c.rol}`)
+        && (url.searchParams.get('or') !== '(tipo.eq.empresa,rol.eq.mantenedora)' || c.tipo === 'empresa' || c.rol === 'mantenedora'))
       : tabla === 'tipos_documento' ? this.tiposDocumento
       : tabla === 'edificios' ? [this.edificio]
       : tabla && TABLAS[tabla]
@@ -364,7 +367,8 @@ export class SupabaseFalso {
         const message = `La fecha del parte (${fila.fecha}) es posterior a hoy. Revisa la fecha del móvil y vuelve a registrarlo.`
         return ruta.fulfill({ status: 400, headers: CORS, json: { code: '23514', message, details: null, hint: null } })
       }
-      if (this.modo === 'rechazar') {
+      // La guarda no puede decir de qué empresa es un parte (#151).
+      if (this.modo === 'rechazar' || (this.perfil === 'guarda' && (fila.empresa_id ?? null) !== null)) {
         return ruta.fulfill({ status: 403, headers: CORS, json: { code: '42501', message: 'new row violates row-level security policy for table "partes"', details: null, hint: null } })
       }
       if (!this.partes.has(id)) this.partes.set(id, fila)
@@ -388,7 +392,9 @@ export class SupabaseFalso {
     const yo = USUARIOS[this.perfil]
     const rol = { admin: 'administrador', guarda: 'guarda', empresa: 'tecnico', consulta: 'administrador' }[this.perfil]
     const llegados = [...this.partes.values()].map(fila => ({
-      tecnico: null, ...SIN_FICHA, ...fila, autor_rol: rol, autor_id: yo.id, empresa_id: this.perfil === 'empresa' ? yo.contacto_id : null,
+      tecnico: null, ...SIN_FICHA, ...fila, autor_rol: rol, autor_id: yo.id,
+      // A una empresa, la suya. La administración dice cuál (#151).
+      empresa_id: this.perfil === 'empresa' ? yo.contacto_id : fila.empresa_id ?? null,
       recibido_en: new Date().toISOString(),
     }))
     const todos = [...partesDeEjemplo(), ...this.partesViejos, ...llegados] as Record<string, unknown>[]

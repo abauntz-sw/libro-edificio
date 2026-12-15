@@ -2,9 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { medidas } from '../src/fotos.ts'
 import {
-  type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, enviarParte, faltaEnParte, filaParte, formularioCertificado,
-  type FilaParte, formularioFoto, type Foto, hoyLocal, instalacionDelEnlace, type Llegada, leerCertificado, leerHoras, leerMateriales, loQueLleva,
-  mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado, type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
+  type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, type Empresa, empresaDelParte, enviarParte, faltaEnParte,
+  filaParte, formularioCertificado, type FilaParte, formularioFoto, type Foto, hoyLocal, type Instalacion, instalacionDelEnlace, type Llegada,
+  leerCertificado, leerDatosParte, leerHoras, leerMateriales, loQueLleva, mueveRevision, NOMBRE_TIPO, otraInstalacion, puedeAdjuntarCertificado,
+  type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
 const guarda = 'c-guarda'
@@ -66,7 +67,7 @@ describe('hoyLocal', () => {
 describe('borradorNuevo', () => {
   it('empieza con la fecha de hoy y nada más', () => {
     expect(borradorNuevo(hoy)).toEqual({
-      fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', tecnico: '', horas: '', materiales: '',
+      fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', empresa: null, tecnico: '', horas: '', materiales: '',
     })
   })
 })
@@ -144,21 +145,87 @@ describe('faltaEnParte', () => {
   })
 })
 
+describe('la empresa del parte (#151)', () => {
+  const instalaciones: Instalacion[] = [
+    { id: 'caldera', nombre: 'Calefacción', empresa_id: calor }, { id: 'extintores', nombre: 'Incendios', empresa_id: 'c-extintores' },
+    { id: 'cubierta', nombre: 'Cubierta', empresa_id: null },
+    // Así la guardó en el móvil una versión anterior.
+    { id: 'vieja', nombre: 'Instalación' },
+  ]
+  const empresas: Empresa[] = [{ id: calor, nombre: 'Calor Ficticio SL' }, { id: 'c-extintores', nombre: 'Extintores Ficticios SL' }]
+  const en = (instalacion: string, empresa: string | null = null): Borrador => ({ ...listo, instalacion, empresa })
+
+  it('mientras no se elige otra, es la de la instalación', () => {
+    expect(empresaDelParte(en('caldera'), instalaciones, empresas)).toBe(calor)
+    for (const sin of ['cubierta', 'vieja', '']) expect(empresaDelParte(en(sin), instalaciones, empresas), sin).toBe('')
+  })
+  it('se puede elegir otra, o ninguna', () => {
+    expect(empresaDelParte(en('caldera', 'c-extintores'), instalaciones, empresas)).toBe('c-extintores')
+    expect(empresaDelParte(en('caldera', ''), instalaciones, empresas)).toBe('')
+  })
+  it('a quien no la puede decir no le sale ninguna', () => {
+    expect(empresaDelParte(en('caldera'), instalaciones, [])).toBe('')
+  })
+  it('una empresa que ya no está no se manda: la base de datos rechazaría el parte', () => {
+    expect(empresaDelParte(en('caldera', 'c-borrada'), instalaciones, empresas)).toBe('')
+  })
+
+  const trasCambiar = (b: Borrador, instalacion: string) => ({ ...b, ...otraInstalacion(b, instalacion, instalaciones) })
+  it('al cambiar de instalación pasa a ser la de la nueva, y la revisión se vacía', () => {
+    const b = trasCambiar({ ...en('caldera'), revision: 'r3', proxima: '2027-05-01' }, 'extintores')
+    expect(b).toMatchObject({ instalacion: 'extintores', revision: '', proxima: '' })
+    expect(empresaDelParte(b, instalaciones, empresas)).toBe('c-extintores')
+  })
+  it('también al corregir un parte que llevaba la de su instalación', () => {
+    expect(empresaDelParte(trasCambiar(en('caldera', calor), 'extintores'), instalaciones, empresas)).toBe('c-extintores')
+  })
+  it('pero la que ha elegido la persona se respeta', () => {
+    expect(empresaDelParte(trasCambiar(en('caldera', 'c-extintores'), 'cubierta'), instalaciones, empresas)).toBe('c-extintores')
+    expect(empresaDelParte(trasCambiar(en('caldera', ''), 'extintores'), instalaciones, empresas)).toBe('')
+  })
+})
+
+describe('leerDatosParte', () => {
+  function supabaseFalso() {
+    const pedidas: string[] = []
+    const supabase = {
+      from(tabla: string) {
+        pedidas.push(tabla)
+        const consulta = { select: () => consulta, neq: () => consulta, or: () => consulta, order: async () => ({ data: [{ id: tabla }], error: null }) }
+        return consulta
+      },
+    } as unknown as SupabaseClient
+    return { supabase, pedidas }
+  }
+  it('las empresas solo las pide la administración', async () => {
+    const admin = supabaseFalso()
+    expect((await leerDatosParte(admin.supabase, 'admin')).empresas).toEqual([{ id: 'contactos' }])
+    for (const perfil of ['guarda', 'empresa'] as const) {
+      const { supabase, pedidas } = supabaseFalso()
+      expect(await leerDatosParte(supabase, perfil)).not.toHaveProperty('empresas')
+      expect(pedidas).toEqual(['instalaciones', 'revisiones'])
+    }
+  })
+})
+
 describe('borradorDeFila', () => {
   it('devuelve lo que se rellenó: con él, filaParte da la misma fila', () => {
     const b: Borrador = {
       ...listo, fecha: ayer, instalacion: 'caldera', revision: 'r3', proxima: '2027-05-01',
-      tecnico: 'Técnico de Ejemplo', horas: '1,5', materiales: 'Válvula de purga\nJunta de goma',
+      empresa: calor, tecnico: 'Técnico de Ejemplo', horas: '1,5', materiales: 'Válvula de purga\nJunta de goma',
     }
-    const fila = filaParte('id-1', b, sinPeriodo)
+    const fila = filaParte('id-1', b, sinPeriodo, null, calor)
     expect(borradorDeFila(fila)).toEqual(b)
-    expect(filaParte('id-1', borradorDeFila(fila), sinPeriodo)).toEqual(fila)
+    expect(filaParte('id-1', borradorDeFila(fila), sinPeriodo, null, calor)).toEqual(fila)
+  })
+  it('si se envió sin empresa, sigue sin ella: no vuelve a salir la de la instalación (#151)', () => {
+    expect(borradorDeFila(filaParte('id-1', listo, undefined)).empresa).toBe('')
   })
   it('las horas vuelven con coma, y sin horas queda vacío', () => {
     expect(borradorDeFila(filaParte('id-1', { ...listo, horas: '2.25' }, undefined)).horas).toBe('2,25')
     expect(borradorDeFila(filaParte('id-1', listo, undefined)).horas).toBe('')
   })
-  it('un parte que guardó la versión anterior, sin técnico, horas ni materiales, los deja vacíos', () => {
+  it('un parte que guardó la versión anterior, sin técnico, horas, materiales ni empresa, los deja vacíos', () => {
     const vieja = {
       id: 'p1', instalacion_id: 'extintores', fecha: hoy, tipo: 'comprobacion', descripcion: 'Todo en orden',
       revision_id: null, proxima_revision: null, certificado_id: null,
@@ -173,6 +240,7 @@ describe('filaParte', () => {
     expect(fila).toEqual({
       id: 'id-1', instalacion_id: 'extintores', fecha: hoy, tipo: 'comprobacion', descripcion: 'Todo en orden',
       tecnico: null, horas: null, materiales: [], revision_id: null, proxima_revision: null, certificado_id: null,
+      empresa_id: null,
     })
   })
   it('lleva la fecha elegida, el técnico, las horas y los materiales', () => {
@@ -183,6 +251,10 @@ describe('filaParte', () => {
   })
   it('apunta el certificado, si lo lleva', () => {
     expect(filaParte('id-1', listo, undefined, 'c1').certificado_id).toBe('c1')
+  })
+  it('lleva la empresa que dice la administración (#151)', () => {
+    expect(filaParte('id-1', listo, undefined, null, calor).empresa_id).toBe(calor)
+    expect(filaParte('id-1', listo, undefined, null, '').empresa_id).toBeNull()
   })
   it('con periodicidad no manda la próxima fecha: la calcula la base de datos', () => {
     const fila = filaParte('id-1', { ...listo, revision: 'r1', proxima: '2030-01-01' }, conPeriodo)

@@ -19,6 +19,7 @@ Esquema de Supabase (PostgreSQL) del Libro del Edificio.
 | `migrations/20261209000000_avisos_con_instalacion.sql` | Cada aviso trae su instalación: la de la revisión, o los nombres de las del documento, con los permisos de quien mira |
 | `migrations/20261214000000_tipo_documento_para.sql` | Añade `tipo_documento_para`: da el tipo de documento con ese nombre y, si no está, lo crea para el edificio |
 | `migrations/20261215000000_elemento_nuevo.sql` | Añade el tipo de parte «Elemento nuevo», para lo que se instala. Lo registran la administración y las empresas |
+| `migrations/20261216000000_empresa_del_parte.sql` | Solo la administración puede decir de qué empresa es un parte. A una empresa se le pone la suya, y la guarda no puede poner ninguna |
 | `seed.sql` | Carga un albergue ficticio. Nunca se usa en producción |
 | `tests/comprobar.mjs` | Comprueba el esquema y los permisos de cada perfil |
 | `config.toml` | Configuración de la CLI de Supabase |
@@ -148,4 +149,4 @@ returning u.nombre, u.email, u.perfil;
 - **Documentos:** se crean con `registrar_documento`, no con un `insert` directo. Su ruta es `documentos/AAAA/<fecha>_<tipo>_<descripción>_<id>.<extensión>`, o la de antes, `documentos/AAAA/<id>.<extensión>`. Siempre acaba en su propio identificador: una ficha no puede apuntar a otro archivo del repositorio.
 - **Tipos de documento:** `tipo_documento_para('Memoria técnica')` da el identificador del tipo con ese nombre, sin distinguir mayúsculas, tildes, espacios ni signos. Busca primero entre los comunes y después entre los del edificio. Si no está, lo crea para el edificio, con un identificador legible: `memoria-tecnica`, o `memoria-tecnica-2` si ya está ocupado. Solo la puede usar la administración.
 - **Tablas y funciones nuevas:** nacen cerradas para la clave pública, y las funciones no las puede ejecutar nadie más que su dueño. Cada migración que cree una debe dar solo los permisos necesarios, por ejemplo `grant execute ... to authenticated`. Las tablas nuevas de `public` siguen abiertas por defecto para `authenticated`: la seguridad por filas manda. `comprobar.mjs` avisa si algo queda abierto a la clave pública.
-- **Partes:** no se cambian ni se borran. Una corrección es un parte nuevo.
+- **Partes:** no se cambian ni se borran. Una corrección es un parte nuevo. Quién lo registra (`autor_id`, `autor_rol`) lo pone siempre la base de datos. De qué empresa es (`empresa_id`) lo dice solo la administración; a una empresa se le pone la suya.

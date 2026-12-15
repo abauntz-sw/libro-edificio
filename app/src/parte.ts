@@ -1,7 +1,8 @@
 // Registrar un parte de trabajo (tarea 1.6).
 //
-// El parte se inserta en la tabla `partes`. La base de datos pone sola el edificio, el autor y la empresa,
-// y comprueba que cada perfil registre solo lo suyo. Si el parte cierra una revisión, la base de datos
+// El parte se inserta en la tabla `partes`. La base de datos pone sola el edificio, el autor y, a quien entra
+// como empresa, la suya, y comprueba que cada perfil registre solo lo suyo. Solo la administración dice de qué
+// empresa es un parte (#151). Si el parte cierra una revisión, la base de datos
 // mueve su próxima fecha. Aquí solo se ofrece a cada uno lo que puede elegir, para no llevarle a un error.
 //
 // El certificado, si lo hay, es un PDF que se archiva como documento con la función «archivos»,
@@ -40,6 +41,14 @@ export function tiposDe(perfil: Perfil): TipoParte[] {
 }
 
 export interface Instalacion {
+  id: string
+  nombre: string
+  /** La empresa que la mantiene. Puede faltar en lo que guardó en el móvil una versión anterior. */
+  empresa_id?: string | null
+}
+
+/** Una empresa de las que puede ser un parte (#151). */
+export interface Empresa {
   id: string
   nombre: string
 }
@@ -94,6 +103,11 @@ export interface Borrador {
   descripcion: string
   /** Solo para una revisión sin periodicidad: la persona dice cuándo toca la siguiente. */
   proxima: string
+  /**
+   * De qué empresa es el trabajo. Solo lo dice la administración (#151). Vacía, de ninguna.
+   * `null`: la persona no ha elegido, y vale la de la instalación (ver `empresaDelParte`).
+   */
+  empresa: string | null
   /** Quién ha hecho el trabajo. Las empresas comparten código (#18): para ellas es obligatorio. */
   tecnico: string
   /** Tal como se escriben, con coma o con punto: «1,5». */
@@ -104,13 +118,14 @@ export interface Borrador {
 
 /** Un parte nuevo: con la fecha de hoy y nada más. */
 export function borradorNuevo(hoy = hoyLocal()): Borrador {
-  return { fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', tecnico: '', horas: '', materiales: '' }
+  return { fecha: hoy, instalacion: '', revision: '', tipo: '', descripcion: '', proxima: '', empresa: null, tecnico: '', horas: '', materiales: '' }
 }
 
 /**
  * Lo que se había rellenado, sacado de la fila de un parte guardado en el móvil: para corregir uno rechazado.
  * Las horas vuelven a escribirse con coma, y los materiales, uno por línea. Lo que guardó la versión
- * anterior de la aplicación no lleva técnico, horas ni materiales: se quedan vacíos.
+ * anterior de la aplicación no lleva técnico, horas ni materiales: se quedan vacíos. Si no lleva empresa,
+ * vale la de la instalación, como en un parte nuevo.
  */
 export function borradorDeFila(fila: FilaParte): Borrador {
   const horas = fila.horas ?? null
@@ -121,10 +136,32 @@ export function borradorDeFila(fila: FilaParte): Borrador {
     tipo: fila.tipo,
     descripcion: fila.descripcion,
     proxima: fila.proxima_revision ?? '',
+    empresa: fila.empresa_id === undefined ? null : fila.empresa_id ?? '',
     tecnico: fila.tecnico ?? '',
     horas: horas === null ? '' : String(horas).replace('.', ','),
     materiales: (fila.materiales ?? []).join('\n'),
   }
+}
+
+/**
+ * De qué empresa es el parte, o '' si de ninguna (#151). Mientras la persona no elija otra, la de la instalación.
+ * `empresas` son las que puede elegir: solo la administración tiene alguna. Si la elegida ya no está, de ninguna.
+ */
+export function empresaDelParte(b: Borrador, instalaciones: Instalacion[], empresas: Empresa[]): string {
+  const id = b.empresa ?? empresaDe(b.instalacion, instalaciones)
+  return empresas.some(e => e.id === id) ? id : ''
+}
+
+const empresaDe = (instalacion: string, instalaciones: Instalacion[]) =>
+  instalaciones.find(i => i.id === instalacion)?.empresa_id ?? ''
+
+/**
+ * Lo que cambia al elegir otra instalación. La revisión se vacía, porque era de la anterior. La empresa pasa a ser
+ * la de la nueva, salvo que la persona haya elegido una distinta de la que salía sola: esa se respeta.
+ */
+export function otraInstalacion(b: Borrador, instalacion: string, instalaciones: Instalacion[]): Partial<Borrador> {
+  const empresa = b.empresa === empresaDe(b.instalacion, instalaciones) ? null : b.empresa
+  return { instalacion, revision: '', proxima: '', empresa }
 }
 
 /**
@@ -189,8 +226,12 @@ export function faltaEnParte(b: Borrador, revision: Revision | undefined, hoy: s
   return undefined
 }
 
-/** La fila que se inserta. El identificador lo crea el móvil, así reenviar el parte no lo duplica. */
-export function filaParte(id: string, b: Borrador, revision: Revision | undefined, certificadoId: string | null = null) {
+/**
+ * La fila que se inserta. El identificador lo crea el móvil, así reenviar el parte no lo duplica.
+ * `empresa` es la de `empresaDelParte`. Va vacía si no la dice la administración: a una empresa,
+ * la base de datos le pone la suya, y a la guarda no le admite ninguna.
+ */
+export function filaParte(id: string, b: Borrador, revision: Revision | undefined, certificadoId: string | null = null, empresa = '') {
   const { fecha } = b
   return {
     id,
@@ -206,6 +247,7 @@ export function filaParte(id: string, b: Borrador, revision: Revision | undefine
     // Si la tiene, la calcula la base de datos.
     proxima_revision: revision && revision.periodicidad_meses === null && mueveRevision(revision, fecha) ? b.proxima : null,
     certificado_id: certificadoId,
+    empresa_id: empresa || null,
   }
 }
 
@@ -324,15 +366,28 @@ export function loQueLleva(certificado: boolean, fotos: number): string {
 /** Lo que ya ha llegado de un parte, para que la cola no lo vuelva a enviar. */
 export type Llegada = { que: 'certificado' } | { que: 'parte' } | { que: 'foto'; id: string }
 
-/** Las instalaciones que la persona ve, menos las que no aplican, y las revisiones previstas. */
-export async function leerDatosParte(supabase: SupabaseClient): Promise<{ instalaciones: Instalacion[]; revisiones: Revision[] }> {
-  const [instalaciones, revisiones] = await Promise.all([
-    supabase.from('instalaciones').select('id, nombre').neq('estado', 'no-aplica').order('nombre'),
+/** Lo que hace falta para rellenar un parte. */
+export interface DatosParte {
+  /** Las instalaciones que la persona ve, menos las que no aplican. */
+  instalaciones: Instalacion[]
+  revisiones: Revision[]
+  /** Solo la administración: las empresas de las que puede ser un parte. Puede faltar en lo que guardó una versión anterior. */
+  empresas?: Empresa[]
+}
+
+export async function leerDatosParte(supabase: SupabaseClient, perfil: Perfil): Promise<DatosParte> {
+  const [instalaciones, revisiones, empresas] = await Promise.all([
+    supabase.from('instalaciones').select('id, nombre, empresa_id').neq('estado', 'no-aplica').order('nombre'),
     supabase.from('revisiones').select('id, instalacion_id, descripcion, periodicidad_meses, responsable_id, proxima, ultima').order('proxima'),
+    // Las empresas y también quien mantiene una instalación sin serlo, por ejemplo un autónomo.
+    perfil === 'admin'
+      ? supabase.from('contactos').select('id, nombre').or('tipo.eq.empresa,rol.eq.mantenedora').order('nombre')
+      : null,
   ])
   if (instalaciones.error) throw new Error(`No se pudieron leer las instalaciones: ${instalaciones.error.message}`)
   if (revisiones.error) throw new Error(`No se pudieron leer las revisiones: ${revisiones.error.message}`)
-  return { instalaciones: instalaciones.data, revisiones: revisiones.data }
+  if (empresas?.error) throw new Error(`No se pudieron leer las empresas: ${empresas.error.message}`)
+  return { instalaciones: instalaciones.data, revisiones: revisiones.data, ...empresas && { empresas: empresas.data } }
 }
 
 /**

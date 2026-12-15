@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { fechaCorta } from './archivo.ts'
 import { Fila } from './Fila.tsx'
 import { NOMBRE_TIPO } from './parte.ts'
-import type { ParteVisto } from './resumen.ts'
+import type { ParteVisto, Registro } from './resumen.ts'
 
 /**
  * Una lista de partes que ya han llegado al Libro: la frase, la fecha, la instalación y quién lo hizo.
+ * Si la administración lo registró en nombre de una empresa, dice las dos cosas (#151).
  * Los de la persona conectada llevan la marca «Tuyo». Está en Inicio (#111) y en la pantalla Partes (#80).
  * Con `abrir`, cada fila es un botón. Con `fichaDe`, además, la ficha del parte abierto se ve debajo de su fila (Fila.tsx).
  */
@@ -40,7 +41,7 @@ export function UltimosPartes<P extends ParteVisto>({ partes, etiqueta, abrir, a
           >
             <b>{p.descripcion}</b>
             <span className="suave peq">
-              {[fechaCorta(p.fecha), conInstalacion && p.instalacion, p.quien].filter(Boolean).join(' · ')}
+              {[fechaCorta(p.fecha), conInstalacion && p.instalacion, p.quien, p.registro && LO_REGISTRO[p.registro]].filter(Boolean).join(' · ')}
             </span>
             {linea && <span className="suave peq">{linea}</span>}
           </Fila>
@@ -49,6 +50,8 @@ export function UltimosPartes<P extends ParteVisto>({ partes, etiqueta, abrir, a
     </ul>
   )
 }
+
+const LO_REGISTRO: Record<Registro, string> = { Tú: 'Lo registraste tú', Administración: 'Lo registró la administración' }
 
 /** Con este prefijo, la pantalla Partes lleva sus fichas con useFicha: así sus filas se llaman como las de aquí. */
 export const PREFIJO = 'parte'

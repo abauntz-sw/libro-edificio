@@ -259,6 +259,33 @@ await como('admin', async () => ok(!await falla(() => parteSimple(extintores, 'e
 await como('guarda', async () => ok(await falla(() => parteSimple(extintores, 'elemento-nuevo')), 'guarda no registra elementos nuevos'))
 await como('consulta', async () => ok(await falla(() => parteSimple(extintores, 'elemento-nuevo')), 'consulta tampoco'))
 await como('admin', async () => ok(await falla(() => parteSimple(extintores, 'elemento')), 'un tipo que no está en la lista no entra, ni de la administración'))
+// De qué empresa es un parte (#151): solo lo dice la administración. A una empresa se le pone la suya.
+const contacto = nombre => id('contactos', 'nombre', nombre)
+const deCalor = await contacto('Calor Ficticio SL'), deExtintores = await contacto('Extintores Ficticios SL'), deGuarda = await contacto('Guarda de Ejemplo')
+const parteDeEmpresa = (inst, tipo, empresa) => db.query(
+  `insert into public.partes (edificio_id, instalacion_id, fecha, tipo, descripcion, tecnico, empresa_id)
+   values ($1, $2, $3, $4, 'De empresa', 'Técnico de Prueba', $5)`, [edificio, inst, hoy, tipo, empresa])
+const empresaGuardada = async () => (await filas(`select autor_rol, empresa_id from public.partes where descripcion = 'De empresa'`))[0]
+await como('admin', async () => {
+  // Ni siquiera tiene que ser la empresa de la instalación: el mantenedor puede trabajar en cualquiera.
+  await parteDeEmpresa(extintores, 'preventivo', deCalor)
+  const p = await empresaGuardada()
+  ok(p.empresa_id === deCalor && p.autor_rol === 'administrador', 'la administración dice de qué empresa es el parte, y consta que lo registró ella')
+})
+await como('admin', async () => {
+  await parteDeEmpresa(extintores, 'preventivo', null)
+  ok((await empresaGuardada()).empresa_id === null, 'la administración puede no poner empresa')
+  ok(await falla(() => parteDeEmpresa(extintores, 'preventivo', cuentas.otro)), 'una empresa que no es de este edificio no entra')
+})
+await como('guarda', async () => {
+  ok(await falla(() => parteDeEmpresa(extintores, 'comprobacion', deExtintores)), 'la guarda no puede decir que un parte es de una empresa')
+  ok(await falla(() => parteDeEmpresa(extintores, 'comprobacion', deGuarda)), 'tampoco poner su propia ficha de contacto')
+  ok(!await falla(() => parteDeEmpresa(extintores, 'comprobacion', null)), 'sin empresa, la guarda registra su parte como siempre')
+})
+await como('calor', async () => {
+  await parteDeEmpresa(calefaccion, 'preventivo', deExtintores)
+  ok((await empresaGuardada()).empresa_id === deCalor, 'si una empresa manda otra, queda la suya')
+})
 await como('guarda', async () => {
   await parteSimple(extintores, 'comprobacion', hoy, revGuarda)
 })
@@ -725,6 +752,19 @@ await comoServicio(async () => {
     ok(tipos.filter(t => t === 'elemento nuevo').length === 1, 'un elemento nuevo sale con su nombre en partes.csv')
     ok(tipos.filter(t => ['preventivo', 'correctivo', 'inspeccion', 'urgencia', 'comprobacion'].includes(t)).length === 20, 'y los demás tipos salen como antes')
   } catch (e) { ok(false, `un elemento nuevo sale con su nombre en partes.csv: ${e.message}`) }
+  await db.exec('rollback')
+}
+
+{
+  // Un parte de la administración con empresa (#151) dice las dos cosas: quién lo registró y de qué empresa es.
+  await db.exec('begin')
+  try {
+    await db.query(`insert into public.partes (edificio_id, instalacion_id, fecha, tipo, autor_rol, empresa_id, descripcion)
+      values ($1, $2, $3, 'preventivo', 'administrador', $4, 'Limpieza del quemador')`, [edificio, calefaccion, hoy, deCalor])
+    await db.exec('set local role service_role')
+    const linea = lineas((await exportar())['indice/partes.csv']).find(l => l.includes('Limpieza del quemador'))
+    ok(linea?.includes(';preventivo;administrador;Calor Ficticio SL;'), 'partes.csv dice quién lo registró y de qué empresa es')
+  } catch (e) { ok(false, `partes.csv dice quién lo registró y de qué empresa es: ${e.message}`) }
   await db.exec('rollback')
 }
 

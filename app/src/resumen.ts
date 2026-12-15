@@ -52,6 +52,11 @@ export interface ParteVisto {
   instalacion: string
   /** Quién lo hizo: «Tú», la empresa, el técnico o el perfil. */
   quien: string
+  /**
+   * Quién lo registró, si no es quien hizo el trabajo: ver `quienLoRegistro`. Puede faltar en lo guardado en el móvil
+   * por una versión anterior.
+   */
+  registro?: Registro | null
   /** Si es de la persona conectada: suyo, si es la guarda; de su empresa, si es una empresa. */
   mio: boolean
   descripcion: string
@@ -94,19 +99,33 @@ export interface FilaParte {
   descripcion: string
 }
 
+/** Quién registró un parte que es de una empresa: la administración, o la propia persona si es ella quien mira. */
+export type Registro = 'Tú' | 'Administración'
+
 /** Quién hizo un parte, si no hay empresa ni técnico. */
 const AUTOR: Record<FilaParte['autor_rol'], string> = { administrador: 'Administración', guarda: 'Guarda', tecnico: 'Técnico' }
+
+/** Un parte que registró la administración y dice de qué empresa es (#151). */
+const enNombreDeEmpresa = (p: FilaParte) => p.autor_rol === 'administrador' && p.empresa_id !== null
 
 /**
  * Quién hizo el parte. Los nombres de las personas no se pueden leer (solo la administración ve `usuarios`):
  * por eso sale la empresa, el técnico que se apuntó o el perfil.
+ * Si la administración lo registró en nombre de una empresa, sale la empresa: quién lo registró se dice aparte.
  */
 export function quienLoHizo(p: FilaParte, empresas: Map<string, string>, acceso: Acceso): string {
-  if (p.autor_id !== null && p.autor_id === acceso.id) return 'Tú'
+  if (p.autor_id !== null && p.autor_id === acceso.id && !enNombreDeEmpresa(p)) return 'Tú'
   if (esDeMiEmpresa(p, acceso)) return p.tecnico ? `${p.tecnico} (tu empresa)` : 'Tu empresa'
   const empresa = p.empresa_id ? empresas.get(p.empresa_id) : undefined
   if (p.tecnico && empresa) return `${p.tecnico} (${empresa})`
-  return p.tecnico ?? empresa ?? AUTOR[p.autor_rol]
+  // Una empresa no puede leer el nombre de las demás.
+  return p.tecnico ?? empresa ?? (enNombreDeEmpresa(p) ? 'Otra empresa' : AUTOR[p.autor_rol])
+}
+
+/** Quién registró el parte, si no es quien hizo el trabajo: la administración, en nombre de una empresa. Si no, nadie más. */
+export function quienLoRegistro(p: FilaParte, acceso: Acceso): Registro | null {
+  if (!enNombreDeEmpresa(p)) return null
+  return p.autor_id !== null && p.autor_id === acceso.id ? 'Tú' : 'Administración'
 }
 
 const esDeMiEmpresa = (p: FilaParte, acceso: Acceso) =>
@@ -179,7 +198,7 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
       })),
     partes: filasPartes.map(p => ({
       id: p.id, fecha: p.fecha, tipo: p.tipo, instalacion: nombre(p.instalacion_id),
-      quien: quienLoHizo(p, empresas, acceso), mio: esMio(p, acceso), descripcion: p.descripcion,
+      quien: quienLoHizo(p, empresas, acceso), registro: quienLoRegistro(p, acceso), mio: esMio(p, acceso), descripcion: p.descripcion,
     })),
     faltan: {
       documentos: filasHuecos.length,

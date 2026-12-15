@@ -12,7 +12,7 @@ import type { Acceso } from './acceso.ts'
 import { motivoFuncion, SIN_RED } from './archivo.ts'
 import { type Configuracion, leerConfiguracion } from './configuracion.ts'
 import { cortarA } from './parte.ts'
-import { esMio, type FilaParte, type ParteVisto, quienLoHizo } from './resumen.ts'
+import { esMio, type FilaParte, type ParteVisto, quienLoHizo, quienLoRegistro } from './resumen.ts'
 
 /** Cuántos partes se piden de una vez. Los siguientes llegan con «Ver más partes». */
 export const POR_PAGINA = 20
@@ -91,6 +91,7 @@ export function aParte(f: FilaFicha, nombres: Nombres, acceso: Acceso): ParteCom
     instalacionId: f.instalacion_id,
     instalacion: nombres.instalaciones.find(i => i.id === f.instalacion_id)?.nombre ?? 'Instalación',
     quien: quienLoHizo(f, nombres.empresas, acceso),
+    registro: quienLoRegistro(f, acceso),
     mio: esMio(f, acceso),
     descripcion: f.descripcion,
     revision: f.revision?.descripcion ?? (f.revision_id ? 'Una revisión' : null),

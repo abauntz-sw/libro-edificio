@@ -2,9 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { medidas } from '../src/fotos.ts'
 import {
-  type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, type Empresa, empresaDelParte, enviarParte, faltaEnParte,
+  type Borrador, borradorDeFila, borradorNuevo, type Certificado, clasificarFuncion, type Empresa, empresaDelParte, empresaElegida, enviarParte, faltaEnParte,
   filaParte, formularioCertificado, type FilaParte, formularioFoto, type Foto, hoyLocal, type Instalacion, instalacionDelEnlace, type Llegada,
-  leerCertificado, leerDatosParte, leerHoras, leerMateriales, loQueLleva, mueveRevision, NOMBRE_TIPO, otraInstalacion, puedeAdjuntarCertificado,
+  leerCertificado, leerDatosParte, leerHoras, leerMateriales, loQueLleva, mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado,
   type Revision, revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from '../src/parte.ts'
 
@@ -153,7 +153,11 @@ describe('la empresa del parte (#151)', () => {
     { id: 'vieja', nombre: 'Instalación' },
   ]
   const empresas: Empresa[] = [{ id: calor, nombre: 'Calor Ficticio SL' }, { id: 'c-extintores', nombre: 'Extintores Ficticios SL' }]
-  const en = (instalacion: string, empresa: string | null = null): Borrador => ({ ...listo, instalacion, empresa })
+  const en = (instalacion: string, empresa: string | null = null, tipo: Borrador['tipo'] = 'preventivo'): Borrador =>
+    ({ ...listo, instalacion, empresa, tipo })
+  const deQuien = (b: Borrador) => empresaDelParte(b, instalaciones, empresas)
+  /** El borrador después de elegir esa empresa en el formulario. */
+  const trasElegir = (b: Borrador, empresa: string): Borrador => ({ ...b, empresa: empresaElegida(b, empresa, instalaciones) })
 
   it('mientras no se elige otra, es la de la instalación', () => {
     expect(empresaDelParte(en('caldera'), instalaciones, empresas)).toBe(calor)
@@ -170,18 +174,34 @@ describe('la empresa del parte (#151)', () => {
     expect(empresaDelParte(en('caldera', 'c-borrada'), instalaciones, empresas)).toBe('')
   })
 
-  const trasCambiar = (b: Borrador, instalacion: string) => ({ ...b, ...otraInstalacion(b, instalacion, instalaciones) })
-  it('al cambiar de instalación pasa a ser la de la nueva, y la revisión se vacía', () => {
-    const b = trasCambiar({ ...en('caldera'), revision: 'r3', proxima: '2027-05-01' }, 'extintores')
-    expect(b).toMatchObject({ instalacion: 'extintores', revision: '', proxima: '' })
-    expect(empresaDelParte(b, instalaciones, empresas)).toBe('c-extintores')
+  it('una comprobación o una incidencia empiezan sin empresa: nadie ha hecho un trabajo', () => {
+    for (const tipo of tiposDe('admin')) {
+      expect(deQuien(en('caldera', null, tipo)), tipo).toBe(tipo === 'comprobacion' || tipo === 'incidencia' ? '' : calor)
+    }
+    // Sin tipo todavía, la de la instalación.
+    expect(deQuien(en('caldera', null, ''))).toBe(calor)
   })
-  it('también al corregir un parte que llevaba la de su instalación', () => {
-    expect(empresaDelParte(trasCambiar(en('caldera', calor), 'extintores'), instalaciones, empresas)).toBe('c-extintores')
+  it('pero en esas dos también se puede elegir una', () => {
+    for (const tipo of ['comprobacion', 'incidencia'] as const) expect(deQuien(trasElegir(en('caldera', null, tipo), calor)), tipo).toBe(calor)
   })
-  it('pero la que ha elegido la persona se respeta', () => {
-    expect(empresaDelParte(trasCambiar(en('caldera', 'c-extintores'), 'cubierta'), instalaciones, empresas)).toBe('c-extintores')
-    expect(empresaDelParte(trasCambiar(en('caldera', ''), 'extintores'), instalaciones, empresas)).toBe('')
+  it('la que elige la persona se respeta al cambiar de instalación y de tipo, las veces que sea', () => {
+    const tipos = ['incidencia', 'correctivo', 'comprobacion', 'preventivo'] as const
+    for (const elegida of ['c-extintores', '']) {
+      let b = trasElegir(en('caldera'), elegida)
+      for (const tipo of tipos) {
+        b = { ...b, tipo, instalacion: 'cubierta' }
+        expect(deQuien(b), `«${elegida}» con ${tipo}`).toBe(elegida)
+      }
+      expect(deQuien({ ...b, instalacion: 'caldera' })).toBe(elegida)
+    }
+    // También la de la instalación, si se ha elegido en una comprobación.
+    expect(deQuien({ ...trasElegir(en('caldera', null, 'comprobacion'), calor), instalacion: 'extintores' })).toBe(calor)
+  })
+  it('volver a la que sale sola es como no haber elegido: sigue cambiando con la instalación y el tipo', () => {
+    const b = trasElegir(trasElegir(en('caldera'), 'c-extintores'), calor)
+    expect(b.empresa).toBeNull()
+    expect(deQuien({ ...b, instalacion: 'extintores' })).toBe('c-extintores')
+    expect(deQuien({ ...b, tipo: 'incidencia' })).toBe('')
   })
 })
 

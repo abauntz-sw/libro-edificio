@@ -105,7 +105,7 @@ export interface Borrador {
   proxima: string
   /**
    * De qué empresa es el trabajo. Solo lo dice la administración (#151). Vacía, de ninguna.
-   * `null`: la persona no ha elegido, y vale la de la instalación (ver `empresaDelParte`).
+   * `null`: la persona no ha elegido, y vale la que sale sola (ver `empresaDelParte`).
    */
   empresa: string | null
   /** Quién ha hecho el trabajo. Las empresas comparten código (#18): para ellas es obligatorio. */
@@ -125,7 +125,7 @@ export function borradorNuevo(hoy = hoyLocal()): Borrador {
  * Lo que se había rellenado, sacado de la fila de un parte guardado en el móvil: para corregir uno rechazado.
  * Las horas vuelven a escribirse con coma, y los materiales, uno por línea. Lo que guardó la versión
  * anterior de la aplicación no lleva técnico, horas ni materiales: se quedan vacíos. Si no lleva empresa,
- * vale la de la instalación, como en un parte nuevo.
+ * vale la que sale sola, como en un parte nuevo.
  */
 export function borradorDeFila(fila: FilaParte): Borrador {
   const horas = fila.horas ?? null
@@ -144,25 +144,30 @@ export function borradorDeFila(fila: FilaParte): Borrador {
 }
 
 /**
- * De qué empresa es el parte, o '' si de ninguna (#151). Mientras la persona no elija otra, la de la instalación.
+ * La empresa que sale sola: la que mantiene la instalación. En una comprobación o una incidencia, ninguna:
+ * si no, constarían como trabajo de una empresa que no ha hecho nada, y un parte no se puede corregir.
+ */
+function empresaSola(b: Borrador, instalaciones: Instalacion[]): string {
+  if (b.tipo === 'comprobacion' || b.tipo === 'incidencia') return ''
+  return instalaciones.find(i => i.id === b.instalacion)?.empresa_id ?? ''
+}
+
+/**
+ * De qué empresa es el parte, o '' si de ninguna (#151). Mientras la persona no elija, la que sale sola,
+ * que cambia con la instalación y con el tipo. Lo que ha elegido no cambia.
  * `empresas` son las que puede elegir: solo la administración tiene alguna. Si la elegida ya no está, de ninguna.
  */
 export function empresaDelParte(b: Borrador, instalaciones: Instalacion[], empresas: Empresa[]): string {
-  const id = b.empresa ?? empresaDe(b.instalacion, instalaciones)
+  const id = b.empresa ?? empresaSola(b, instalaciones)
   return empresas.some(e => e.id === id) ? id : ''
 }
 
-const empresaDe = (instalacion: string, instalaciones: Instalacion[]) =>
-  instalaciones.find(i => i.id === instalacion)?.empresa_id ?? ''
-
 /**
- * Lo que cambia al elegir otra instalación. La revisión se vacía, porque era de la anterior. La empresa pasa a ser
- * la de la nueva, salvo que la persona haya elegido una distinta de la que salía sola: esa se respeta.
+ * Lo que se apunta en `Borrador.empresa` al elegir `empresa`. Si es la que sale sola, `null`: volver a ella
+ * es como no haber elegido. Sirve también al corregir un parte, que no dice si su empresa se eligió.
  */
-export function otraInstalacion(b: Borrador, instalacion: string, instalaciones: Instalacion[]): Partial<Borrador> {
-  const empresa = b.empresa === empresaDe(b.instalacion, instalaciones) ? null : b.empresa
-  return { instalacion, revision: '', proxima: '', empresa }
-}
+export const empresaElegida = (b: Borrador, empresa: string, instalaciones: Instalacion[]): string | null =>
+  empresa === empresaSola(b, instalaciones) ? null : empresa
 
 /**
  * Si el parte mueve la revisión que cierra. Uno con fecha anterior a la última vez que se hizo, no:

@@ -6,6 +6,7 @@
 import { PDFDocument, type PDFFont, StandardFonts } from 'pdf-lib'
 import QRCode from 'qrcode'
 import { limpiar } from '../../supabase/functions/_compartido/nombres.ts'
+import { LARGO_TIPO, nombreDeTipo } from './tipos.ts'
 
 /** Texto que lleva el QR. Es fijo: todas las hojas separadoras son iguales. */
 export const CODIGO_SEPARADORA = 'LIBRO-DEL-EDIFICIO:HOJA-SEPARADORA'
@@ -13,8 +14,6 @@ export const CODIGO_SEPARADORA = 'LIBRO-DEL-EDIFICIO:HOJA-SEPARADORA'
 const CODIGO_TIPO = 'LIBRO-DEL-EDIFICIO:HOJA-TIPO:'
 
 const A4: [number, number] = [595.28, 841.89]   // en puntos
-/** Lo que admite también la base de datos. */
-const LARGO_TIPO = 100
 
 /** Si el texto de un QR es de una hoja separadora. En una de tipo, dice cuál. Si es otro QR, null. */
 export function leerCodigo(texto: string | undefined): { tipo: string } | null {
@@ -24,7 +23,7 @@ export function leerCodigo(texto: string | undefined): { tipo: string } | null {
 
 /** El nombre de un tipo, sin espacios de más. Da un error si no vale. */
 function comprobarTipo(tipo: string, fuente: PDFFont): string {
-  const nombre = tipo.normalize('NFC').replace(/\s+/g, ' ').trim()
+  const nombre = nombreDeTipo(tipo)
   if (limpiar(nombre) === '') throw new Error('Escribe el nombre del tipo, por ejemplo: --tipo "Certificado"')
   if (nombre.length > LARGO_TIPO) throw new Error(`El nombre del tipo es demasiado largo: ${LARGO_TIPO} caracteres como mucho`)
   // La letra de la hoja solo tiene las letras y los signos del español y los idiomas cercanos.

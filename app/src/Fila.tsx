@@ -169,6 +169,20 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     }
   }
 
+  /**
+   * Hace algo que no cambia la lista, como descargar: no cierra la ficha ni dice nada si sale bien.
+   * Si falla, el error se dice como en `hacer`. El de otra ficha no se quita: quizá aún no se ha leído.
+   */
+  async function intentar(accion: () => Promise<unknown>) {
+    const de = ahora.current
+    setFallo(f => f?.de === de ? null : f)
+    try {
+      await accion()
+    } catch (e) {
+      setFallo({ de, texto: mensajeError(e as Error, SIN_RED) })
+    }
+  }
+
   const enSuFicha = fallo !== null && fallo.de === abierta
   // Lo que se dice en la lista: el error de una ficha que ya no está abierta o, si no hay, lo último hecho.
   // Algo nuevo no tiene fila, así que su error se dice arriba de la lista.
@@ -177,7 +191,7 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     : hecho
 
   return {
-    abierta, abrir, cerrar, terminar, hacer, ocupado, idFila, cambiado, llevar,
+    abierta, abrir, cerrar, hacer, intentar, ocupado, idFila, cambiado, llevar,
     /** El error de la ficha abierta. El de otra se dice en la lista, con `hecho` y `hechoEn`. */
     error: enSuFicha ? fallo.texto : '',
     /** Cierra sin preguntar ni mover el foco: cuando cambia la lista entera. */
@@ -186,6 +200,8 @@ export function useFicha(prefijo: string, { inicial = null, alHacer, arriba }: {
     hecho: dicho && !dicho.fila ? dicho : null,
     /** Lo hecho que se dice junto a la fila `id`. */
     hechoEn: (id: string) => dicho?.fila === id ? dicho : undefined,
+    /** Lo hecho que no es de ninguna de estas filas. Para una lista con buscador: la fila puede no estar a la vista. */
+    hechoFueraDe: (ids: readonly string[]) => dicho?.fila && ids.includes(dicho.fila) ? null : dicho,
   }
 }
 

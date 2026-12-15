@@ -12,6 +12,9 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    // Las reglas de los nombres (nombres.ts) están en supabase/, fuera de esta carpeta: las comparten las funciones,
+    // las herramientas y la web. Así `npm run dev` también las puede leer.
+    server: { fs: { allow: ['.', '../supabase/functions/_compartido'] } },
     plugins: [
       react(),
       // Convierte la web en una PWA: se puede instalar en el móvil y se abre sin conexión.

@@ -7,6 +7,7 @@
 // y para bajar los documentos del Archivo.
 
 import { type BrowserContext, expect, type Page, type Route } from '@playwright/test'
+import { limpiar } from '../../supabase/functions/_compartido/nombres.ts'
 import { leerCabeceraJpeg } from '../src/cabecera-jpeg.ts'
 
 export const SUPABASE = 'http://supabase.prueba'
@@ -82,9 +83,9 @@ const TABLAS: Record<string, unknown[]> = {
   ],
   // Lo que pide la plantilla y falta: 3 documentos en 2 instalaciones.
   huecos: [
-    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', falta: 'Contrato de mantenimiento' },
-    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', falta: 'Certificado de instalación' },
-    { instalacion_id: 'i-incendios', instalacion: 'Protección contra incendios', falta: 'Plano de evacuación' },
+    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', tipo_documento_id: 'contrato-mantenimiento', falta: 'Contrato de mantenimiento' },
+    { instalacion_id: 'i-calor', instalacion: 'Calefacción y agua caliente', tipo_documento_id: 'certificado-instalacion', falta: 'Certificado de instalación' },
+    { instalacion_id: 'i-incendios', instalacion: 'Protección contra incendios', tipo_documento_id: 'plano-evacuacion', falta: 'Plano de evacuación' },
   ],
 }
 
@@ -189,6 +190,10 @@ export class SupabaseFalso {
   ]
   /** Los tipos de documento: los de serie, y los propios que se añadan desde Configuración. */
   tiposDocumento = [...TABLAS.tipos_documento] as Record<string, unknown>[]
+  /** Los nombres con los que se ha pedido un tipo a `tipo_documento_para`, en orden. */
+  tiposPedidos: string[] = []
+  /** Si no está vacío, `tipo_documento_para` contesta con este error. */
+  errorTipo = ''
   /** La ficha del edificio. Se cambia desde Configuración. */
   edificio: Record<string, unknown> = { ...EDIFICIO }
   /** Lo que devuelve la vista `avisos`. Un test puede vaciarla. */
@@ -294,6 +299,8 @@ export class SupabaseFalso {
       this.accesos++
       return ruta.fulfill({ status: 204, headers: CORS, body: '' })
     }
+
+    if (url.pathname === '/rest/v1/rpc/tipo_documento_para') return this.darTipo(ruta)
 
     if (tabla === 'usuarios' && peticion.method() === 'PATCH') {
       const usuario = this.usuarios.find(u => `eq.${u.id}` === url.searchParams.get('id'))
@@ -545,7 +552,28 @@ export class SupabaseFalso {
   }
 
   /**
-   * Los tipos de documento: leerlos con cuántos documentos tiene cada uno, añadirlos, cambiarlos y borrarlos.
+   * El tipo con ese nombre y, si no está, uno nuevo del edificio. Con las reglas de tipo_documento_para: solo la
+   * administración, primero los de serie, y un identificador legible que no esté ocupado.
+   */
+  private async darTipo(ruta: Route) {
+    const nombre = String((ruta.request().postDataJSON() as { p_nombre: string }).p_nombre)
+    this.tiposPedidos.push(nombre)
+    const falla = (status: number, code: string, message: string) => ruta.fulfill({ status, headers: CORS, json: { code, message, details: null, hint: null } })
+    if (this.errorTipo) return falla(500, 'XX000', this.errorTipo)
+    if (this.perfil !== 'admin') return falla(403, '42501', 'Solo la administración puede crear tipos de documento')
+    const limpio = limpiar(nombre)
+    if (limpio === '') return falla(400, '22023', 'Escribe el nombre del tipo de documento.')
+    const deSeriePrimero = [...this.tiposDocumento].sort((a, b) => Number(a.edificio_id !== null) - Number(b.edificio_id !== null))
+    const yaEsta = deSeriePrimero.find(t => limpiar(String(t.nombre)) === limpio)
+    if (yaEsta) return ruta.fulfill({ status: 200, headers: CORS, json: yaEsta.id })
+    let id = limpio
+    for (let n = 2; this.tiposDocumento.some(t => t.id === id); n++) id = `${limpio}-${n}`
+    this.tiposDocumento.push({ id, edificio_id: 'e1', nombre: nombre.trim().replace(/\s+/g, ' ') })
+    return ruta.fulfill({ status: 200, headers: CORS, json: id })
+  }
+
+  /**
+   * Los tipos de documento: leerlos con cuántos documentos tiene cada uno, cambiarlos y borrarlos. Añadirlos, con `darTipo`.
    * Como la base de datos: los de serie no se cambian, no hay dos propios con el mismo nombre, y no se borra uno con documentos.
    */
   private async contestarTipos(ruta: Route, url: URL) {
@@ -561,9 +589,8 @@ export class SupabaseFalso {
     }
     const fila = peticion.method() === 'DELETE' ? {} : peticion.postDataJSON() as Record<string, unknown>
     if (peticion.method() === 'POST') {
-      if (repetido(fila.nombre)) return falla('23505', 'duplicate key value violates unique constraint')
-      this.tiposDocumento.push({ id: `t-${this.tiposDocumento.length}`, ...fila })
-      return hecho(201, 1)
+      this.desconocidas.push('POST /rest/v1/tipos_documento: los tipos se crean con tipo_documento_para')
+      return falla('42501', 'los tipos se crean con tipo_documento_para')
     }
     // Los de serie no son de ningún edificio: para la administración, como si no estuvieran.
     const t = this.tiposDocumento.find(x => x.id === id && x.edificio_id !== null)

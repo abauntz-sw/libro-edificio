@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  comprobarArchivo, esPdf, faltaEnFicha, type Fila, formulario, huellaSha256, LIMITE_BYTES, marcarDuplicados,
-  prepararFila, tituloDesdeNombre,
+  comprobarArchivo, contarPorTipo, esPdf, faltaEnFicha, type Fila, filaQueNombra, formulario, huellaSha256, LIMITE_BYTES,
+  marcarDuplicados, type Opcion, ordenarTipos, prepararFila, tipoConNombre, type TipoNuevo, tituloDesdeNombre,
 } from '../src/subida.ts'
 
 const pdf = (texto = 'contenido', nombre = 'prueba.pdf') => new File([`%PDF-1.7\n${texto}`], nombre, { type: 'application/pdf' })
@@ -100,6 +100,52 @@ describe('faltaEnFicha', () => {
   it('una empresa tiene que marcar la instalación; la administración no', () => {
     expect(faltaEnFicha(fila(), true)).toEqual(['la instalación'])
     expect(faltaEnFicha(fila({ instalaciones: ['x'] }), true)).toEqual([])
+  })
+})
+
+describe('un tipo nuevo', () => {
+  const tipos: Opcion[] = [
+    { id: 'certificado', nombre: 'Certificado' }, { id: 'contrato-mantenimiento', nombre: 'Contrato de mantenimiento' },
+    { id: 'licencia', nombre: 'Licencia' },
+  ]
+  const nuevo = (nombre: string, clave = 'nuevo:1', de = 'a'): TipoNuevo => ({ clave, nombre, fila: de })
+
+  it('sin nombre, la ficha no está completa', () => {
+    expect(faltaEnFicha(fila({ tipo: 'nuevo:1' }), false, [nuevo('  ')])).toEqual(['el nombre del tipo nuevo'])
+    expect(faltaEnFicha(fila({ tipo: 'nuevo:1' }), false, [nuevo('¿?')])).toEqual(['el nombre del tipo nuevo'])
+    expect(faltaEnFicha(fila({ tipo: 'nuevo:1' }), false, [nuevo('Memoria técnica')])).toEqual([])
+  })
+  it('si ya está en el Libro, se encuentra sin distinguir mayúsculas, tildes, espacios ni signos', () => {
+    expect(tipoConNombre(' CONTRATO  de mantenimiento. ', tipos)?.id).toBe('contrato-mantenimiento')
+    expect(tipoConNombre('Contrato', tipos)).toBeUndefined()
+    expect(tipoConNombre(' ', [{ id: 'x', nombre: '¿?' }])).toBeUndefined()
+  })
+  it('se le da nombre donde se eligió y, si esa fila ya no lo lleva, en la primera que lo lleve', () => {
+    const a = fila({ id: 'a', tipo: 'nuevo:1' }), b = fila({ id: 'b', tipo: 'nuevo:1' })
+    expect(filaQueNombra(nuevo('Memoria', 'nuevo:1', 'b'), [a, b])).toBe('b')
+    expect(filaQueNombra(nuevo('Memoria', 'nuevo:1', 'b'), [a, { ...b, tipo: 'licencia' }])).toBe('a')
+    expect(filaQueNombra(nuevo('Memoria', 'nuevo:1', 'b'), [{ ...a, tipo: '' }])).toBeUndefined()
+  })
+  it('cuenta los documentos de cada tipo, por orden alfabético, y al final los que no tienen', () => {
+    const de = (...lista: string[]) => lista.map(tipo => fila({ tipo }))
+    expect(contarPorTipo(de('licencia', 'certificado', '', 'certificado'), tipos)).toBe('Certificado 2 · Licencia 1 · Sin tipo 1')
+    expect(contarPorTipo(de('nuevo:1', 'licencia', 'nuevo:1'), tipos, [nuevo(' Memoria técnica ')])).toBe('Licencia 1 · Memoria técnica 2')
+    expect(contarPorTipo(de('nuevo:1', 'licencia'), tipos, [nuevo('')])).toBe('Licencia 1 · Sin tipo 1')
+    // Con el nombre de uno que ya está, o con el de otro nuevo, son el mismo: la base de datos no crea dos.
+    expect(contarPorTipo(de('nuevo:1', 'licencia'), tipos, [nuevo('LICENCIA')])).toBe('Licencia 2')
+    expect(contarPorTipo(de('nuevo:1', 'nuevo:2'), tipos, [nuevo('Memoria'), nuevo('memoria', 'nuevo:2', 'b')])).toBe('Memoria 2')
+    expect(contarPorTipo([], tipos)).toBe('')
+  })
+  it('primero va lo que falta en las instalaciones marcadas', () => {
+    const faltan = new Map([['i1', ['licencia']], ['i2', ['contrato-mantenimiento', 'licencia']]])
+    const ids = (instalaciones: string[]) => {
+      const o = ordenarTipos(tipos, faltan, instalaciones)
+      return [o.faltan.map(t => t.id), o.demas.map(t => t.id)]
+    }
+    expect(ids([])).toEqual([[], ['certificado', 'contrato-mantenimiento', 'licencia']])
+    expect(ids(['i1'])).toEqual([['licencia'], ['certificado', 'contrato-mantenimiento']])
+    expect(ids(['i1', 'i2'])).toEqual([['contrato-mantenimiento', 'licencia'], ['certificado']])
+    expect(ids(['sin-huecos'])).toEqual([[], ['certificado', 'contrato-mantenimiento', 'licencia']])
   })
 })
 

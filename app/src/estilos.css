@@ -282,6 +282,9 @@ label.btn.apagado { opacity: .6; cursor: default; }
 .nombre { overflow-wrap: anywhere; }
 .nota { border-left: 3px solid var(--suave); padding-left: 8px; }
 .campos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* Si un campo lleva ayuda debajo, los de su fila no crecen con él. */
+.campos > .campo { align-content: start; }
+.campo > .ayuda { font-weight: 400; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 4px; }
 .marcas { display: flex; flex-wrap: wrap; gap: 6px 16px; }

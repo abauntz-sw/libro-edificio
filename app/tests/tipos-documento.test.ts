@@ -26,6 +26,10 @@ describe('el nombre', () => {
     expect(faltaEnNombre(' certificado ', tipos)).toBe('Ya hay un tipo que se llama «Certificado».')
     expect(faltaEnNombre('Libro de visitás', tipos)).toBe('Ya hay un tipo que se llama «Libro de visitas».')
   })
+  it('tampoco si solo cambian los espacios o los signos, como en la base de datos', () => {
+    expect(faltaEnNombre('Libro  de-visitas.', tipos)).toBe('Ya hay un tipo que se llama «Libro de visitas».')
+  })
+  it('tiene que llevar letras o números', () => expect(faltaEnNombre('¿?', tipos)).toBe('Escribe un nombre con letras o números.'))
   it('al renombrar un tipo, puede quedarse con su nombre', () => expect(faltaEnNombre('libro de visitas', tipos, 'propio')).toBe(''))
   it('un nombre nuevo vale', () => expect(faltaEnNombre('Registro de legionela', tipos)).toBe(''))
 })

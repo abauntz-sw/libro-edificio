@@ -176,6 +176,7 @@ En todas las listas que abren algo, la ficha se abre **justo debajo de su fila**
 - **Con cambios sin guardar**, abrir otra ficha pregunta antes de perderlos.
 - **Si falla el guardado**, el error sale en su ficha. Si mientras tanto se ha cerrado o se ha abierto otra, sale debajo de su fila.
 - **Lo nuevo**, que aún no tiene fila, se abre arriba de la lista.
+- **Si falla porque otra persona ha cambiado algo** después de abrir la lista, la lista se vuelve a leer sola, sin cerrar la ficha ni perder lo escrito (#153). Pasa, por ejemplo, al borrar un tipo al que acaban de subir un documento: la fila ya dice cuántos tiene. Si lo elegido en un desplegable ya no existe, se quita. Si no se puede volver a leer, se queda la lista de antes. Son los errores de la clase `HaCambiado`, en `src/fichas.ts`.
 
 Está hecho una sola vez, en `src/Fila.tsx`: el componente `Fila` pinta la fila y su ficha, y `useFicha` lleva cuál está abierta, el foco, los avisos y los cambios sin guardar.
 

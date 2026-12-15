@@ -89,6 +89,45 @@ test('una instalación sin documentos ni partes se borra, con sus revisiones pre
   await expect(grupo(page, 'Electricidad')).toHaveCount(0)
 })
 
+test('si la empresa elegida ya no existe, lo dice, deja de salir y se puede guardar con lo escrito (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.contactos.push({ id: 'c-nueva', nombre: 'Pinturas Ficticias SL', tipo: 'empresa', rol: 'mantenedora' })
+  await supabase.instalar(context)
+  await entrar(page)
+
+  await fila(page, 'Calefacción y agua caliente').click()
+  const empresa = page.locator('select[name=empresa]')
+  await empresa.selectOption('Pinturas Ficticias SL')
+  await page.getByLabel('Marca (opcional)').fill('Marca Ficticia')
+  // Mientras tanto, otra persona borra esa empresa.
+  supabase.contactos = supabase.contactos.filter(c => c.id !== 'c-nueva')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByRole('alert')).toHaveText('La empresa elegida ya no existe. Elige otra, o déjala sin empresa.')
+  await expect(empresa.getByRole('option', { name: 'Pinturas Ficticias SL' })).toHaveCount(0)
+  await expect(empresa).toHaveValue('')
+  await expect(page.getByLabel('Marca (opcional)')).toHaveValue('Marca Ficticia')
+
+  // Se guarda lo que se ve: sin empresa, y no la de antes.
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByRole('status')).toHaveText('Guardado: Calefacción y agua caliente.')
+  expect(supabase.instalaciones.find(i => i.id === 'i-calor')).toMatchObject({ empresa_id: null, marca: 'Marca Ficticia' })
+})
+
+test('si entretanto le han añadido un documento, no se borra y la ficha dice qué tiene (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.instalaciones.push({ id: 'i-antena', nombre: 'Antena' } as never)
+  await supabase.instalar(context)
+  await entrar(page)
+
+  await fila(page, 'Antena').click()
+  supabase.documentos[0].documento_instalaciones.push({ instalacion_id: 'i-antena' })
+  page.on('dialog', d => void d.accept())
+  await page.getByRole('button', { name: 'Borrar instalación' }).click()
+  await expect(page.getByRole('alert')).toContainText('Tiene documentos o partes, así que no se puede borrar.')
+  await expect(page.getByText('Tiene 1 documento, así que no se puede borrar.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Borrar instalación' })).toHaveCount(0)
+})
+
 test('la guarda no ve las instalaciones de Configuración', async ({ page, context }) => {
   supabase = new SupabaseFalso('guarda')
   await supabase.instalar(context)

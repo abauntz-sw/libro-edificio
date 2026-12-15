@@ -80,11 +80,16 @@ test('si la base de datos no deja borrarla, lo dice y no se pierde nada', async 
 
   // Mientras tanto, alguien la ha puesto como responsable de una revisión.
   await fila(page, 'Pinturas Ficticias SL').click()
+  await page.getByLabel('Teléfono (opcional)').fill('600 000 011')
   supabase.revisionesPrevistas.push({ instalacion_id: 'i-calor', responsable_id: 'c-nueva' })
   page.on('dialog', d => void d.accept())
   await page.getByRole('button', { name: 'Borrar' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Está en uso, así que no se puede borrar. Vuelve a la lista para ver dónde.')
+  await expect(page.getByRole('alert')).toHaveText('Está en uso, así que no se puede borrar.')
   expect(supabase.contactos.find(c => c.id === 'c-nueva')).toBeDefined()
+  // La lista se vuelve a leer: ya dice dónde se usa. La ficha sigue abierta, con lo escrito (#153).
+  await expect(page.getByText('En uso: 1 revisión. Mientras se use, no se puede borrar.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Borrar' })).toHaveCount(0)
+  await expect(page.getByLabel('Teléfono (opcional)')).toHaveValue('600 000 011')
 })
 
 test('la ficha se abre debajo de su fila, y con cambios sin guardar pregunta antes de perderlos (#123)', async ({ page, context }) => {

@@ -445,7 +445,7 @@ export class SupabaseFalso {
 
   /**
    * Las instalaciones de la pantalla de Configuración: leerlas con lo que tienen, darlas de alta, cambiarlas y borrarlas.
-   * Como la base de datos: el nombre no se repite, y no se borra una instalación con documentos o partes.
+   * Como la base de datos: el nombre no se repite, su empresa tiene que existir, y no se borra una con documentos o partes.
    */
   private async contestarInstalaciones(ruta: Route, url: URL) {
     const peticion = ruta.request()
@@ -466,6 +466,9 @@ export class SupabaseFalso {
     if (cambios.nombre !== undefined && this.instalaciones.some(i => i.nombre === cambios.nombre && i.id !== id)) {
       return fallo('23505', 'duplicate key value violates unique constraint "instalaciones_edificio_id_nombre_key"')
     }
+    if (cambios.empresa_id && !this.contactos.some(c => c.id === cambios.empresa_id)) {
+      return fallo('23503', 'insert or update on table "instalaciones" violates foreign key constraint "instalaciones_edificio_id_empresa_id_fkey"')
+    }
     if (peticion.method() === 'POST') {
       this.instalaciones.push({ id: `i-${this.instalaciones.length}`, ...cambios } as never)
       return hecho(201, 1)
@@ -485,8 +488,8 @@ export class SupabaseFalso {
 
   /**
    * Las revisiones previstas: leerlas (las de una instalación, o todas para el formulario de parte), con cuántos
-   * partes las han cerrado, darlas de alta, cambiarlas y borrarlas. Como la base de datos, al borrar una revisión
-   * sus partes se quedan, sin el enlace a ella (`on delete set null`).
+   * partes las han cerrado, darlas de alta, cambiarlas y borrarlas. Como la base de datos, su instalación y su
+   * responsable tienen que existir, y al borrar una revisión sus partes se quedan, sin el enlace a ella (`on delete set null`).
    */
   private async contestarRevisiones(ruta: Route, url: URL) {
     const peticion = ruta.request()
@@ -503,13 +506,24 @@ export class SupabaseFalso {
           .map(r => ({ ...r, partes: [{ count: partes(r.id) }] })),
       })
     }
+    const cambios = (peticion.method() === 'DELETE' ? {} : peticion.postDataJSON()) as Record<string, unknown>
+    const falta = cambios.responsable_id && !this.contactos.some(c => c.id === cambios.responsable_id) ? 'responsable_id'
+      : cambios.instalacion_id && !this.instalaciones.some(i => i.id === cambios.instalacion_id) ? 'instalacion_id' : null
+    if (falta) {
+      return ruta.fulfill({
+        status: 409, headers: CORS, json: {
+          code: '23503', details: null, hint: null,
+          message: `insert or update on table "revisiones" violates foreign key constraint "revisiones_edificio_id_${falta}_fkey"`,
+        },
+      })
+    }
     if (peticion.method() === 'POST') {
-      this.revisionesPrevistas.push({ id: `r-${this.revisionesPrevistas.length}`, ...peticion.postDataJSON() as Record<string, unknown> })
+      this.revisionesPrevistas.push({ id: `r-${this.revisionesPrevistas.length}`, ...cambios })
       return hecho(201, 1)
     }
     const r = this.revisionesPrevistas.find(x => x.id === id)
     if (peticion.method() === 'PATCH') {
-      if (r) Object.assign(r, peticion.postDataJSON())
+      if (r) Object.assign(r, cambios)
       return hecho(204, r ? 1 : 0)
     }
     this.revisionesPrevistas = this.revisionesPrevistas.filter(x => x !== r)

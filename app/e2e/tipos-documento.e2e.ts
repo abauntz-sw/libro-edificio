@@ -78,6 +78,48 @@ test('si la base de datos no deja borrarlo, lo dice y no se pierde nada', async 
   supabase.documentos[0].tipo_id = 't-libro'
   page.on('dialog', d => void d.accept())
   await page.getByRole('button', { name: 'Borrar' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Tiene documentos, así que no se puede borrar. Vuelve a la lista para ver cuántos.')
+  await expect(page.getByRole('alert')).toHaveText('Tiene documentos, así que no se puede borrar.')
   expect(supabase.tiposDocumento.find(t => t.id === 't-libro')).toBeDefined()
+  // La lista se vuelve a leer: la fila y la ficha ya dicen cuántos (#153).
+  await expect(fila(page, 'Libro de visitas')).toContainText('1 documento')
+  await expect(page.getByText('En uso: 1 documento. Mientras tenga documentos, no se puede borrar.')).toBeVisible()
+})
+
+test('si otra persona ha añadido un tipo con ese nombre, lo dice, sale en la lista y lo escrito sigue ahí (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.tiposDocumento.push({ id: 't-libro', edificio_id: 'e1', nombre: 'Libro de visitas' })
+  await supabase.instalar(context)
+  await abrirConfiguracion(page, 'Tipos de documento')
+
+  await fila(page, 'Libro de visitas').click()
+  supabase.tiposDocumento.push({ id: 't-registro', edificio_id: 'e1', nombre: 'Registro de visitas' })
+  await page.getByLabel('Nombre del tipo').fill('Registro de visitas')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Ya hay un tipo con ese nombre. Elige otro.')
+  await expect(fila(page, 'Registro de visitas')).toBeVisible()
+  await expect(fila(page, 'Libro de visitas')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByLabel('Nombre del tipo')).toHaveValue('Registro de visitas')
+})
+
+test('si después del error la lista no se puede volver a leer, se queda la de antes, con la ficha y lo escrito (#153)', async ({ page, context }) => {
+  supabase = new SupabaseFalso('admin')
+  supabase.tiposDocumento.push({ id: 't-libro', edificio_id: 'e1', nombre: 'Libro de visitas' })
+  await supabase.instalar(context)
+  await abrirConfiguracion(page, 'Tipos de documento')
+  let lecturas = 0
+  await page.route(/\/rest\/v1\/tipos_documento(\?|$)/, ruta => {
+    if (ruta.request().method() !== 'GET') return ruta.fallback()
+    lecturas++
+    return ruta.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { code: 'XX000', message: 'fallo de prueba', details: null, hint: null } })
+  })
+
+  await fila(page, 'Libro de visitas').click()
+  await page.getByLabel('Nombre del tipo').fill('Libro de firmas')
+  supabase.documentos[0].tipo_id = 't-libro'
+  page.on('dialog', d => void d.accept())
+  await page.getByRole('button', { name: 'Borrar' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Tiene documentos, así que no se puede borrar.')
+  await expect.poll(() => lecturas).toBeGreaterThan(0)
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(page.getByLabel('Nombre del tipo')).toHaveValue('Libro de firmas')
 })

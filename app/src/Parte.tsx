@@ -5,8 +5,8 @@ import { Accion, AccionArchivo, Acciones, useConBarra } from './Acciones.tsx'
 import type { Cola, Pendiente } from './cola.ts'
 import { comprimirFoto, MAX_FOTOS } from './fotos.ts'
 import {
-  type Borrador, borradorDeFila, borradorNuevo, type Campo, type Certificado, type DatosParte, empresaDelParte, faltaEnParte, filaParte,
-  type Foto, hoyLocal, leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, otraInstalacion, puedeAdjuntarCertificado,
+  type Borrador, borradorDeFila, borradorNuevo, type Campo, type Certificado, type DatosParte, empresaDelParte, empresaElegida, faltaEnParte,
+  filaParte, type Foto, hoyLocal, leerCertificado, leerDatosParte, loQueLleva, mueveRevision, NOMBRE_TIPO, puedeAdjuntarCertificado,
   revisionesDe, sumarMeses, tiposDe, tituloCertificado,
 } from './parte.ts'
 import { CLAVE, conRecuerdo } from './recuerdo.ts'
@@ -57,7 +57,8 @@ function CampoTecnico({ campo, valor, obligatorio = false, cambiar }: {
  * Registrar parte: el día, dónde, si cierra una revisión, qué se ha hecho y una frase. Pensado para el móvil.
  * El técnico, las horas y los materiales van después, plegados para que el formulario siga siendo rápido.
  * Las empresas, que comparten código, tienen el técnico a la vista: para ellas es obligatorio.
- * La administración dice, si quiere, de qué empresa es el trabajo (#151): empieza con la de la instalación.
+ * La administración dice, si quiere, de qué empresa es el trabajo (#151): empieza con la de la instalación,
+ * o con ninguna en una comprobación o una incidencia.
  * Todos pueden añadir fotos, que se comprimen en el móvil. La administración y las empresas, además,
  * un certificado en PDF.
  * Funciona sin cobertura: el parte, con lo que lleva, se guarda en el móvil y la cola lo envía cuando hay red.
@@ -101,7 +102,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     ? { motivo: rechazado.rechazo ?? '', certificadoArchivado: rechazado.certificado ? null : rechazado.fila.certificado_id }
     : null)
   // Lo que había al abrirlo, para saber si se ha cambiado algo.
-  const [original] = useState(() => ({ b, fotos, cert }))
+  const [original, setOriginal] = useState(() => ({ b, fotos, cert }))
   useEffect(() => { abierto?.(id) }, [id, abierto])
   // Cuántas fotos se están comprimiendo. Mientras tanto no se envía, para no dejar ninguna fuera.
   const [preparando, setPreparando] = useState(0)
@@ -131,6 +132,12 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   useEffect(() => {
     if (!datos || comprobado || !corrigiendo) return
     setComprobado(true)
+    // Si lleva la empresa que sale sola, cuenta como no elegida: así cambia con la instalación y el tipo. No es un cambio de la persona.
+    if (b.empresa !== null && empresaElegida(b, b.empresa, datos.instalaciones) === null) {
+      const sinElegir = { ...b, empresa: null }
+      setB(sinElegir)
+      setOriginal(previo => ({ ...previo, b: sinElegir }))
+    }
     if (!datos.instalaciones.some(i => i.id === b.instalacion)) {
       setB(previo => ({ ...previo, instalacion: '', revision: '', proxima: '', empresa: null }))
       setAviso('La instalación de este parte ya no está a tu cargo. Elige otra.')
@@ -140,7 +147,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
       setB(previo => ({ ...previo, revision: '', proxima: '' }))
       setAviso('La revisión de este parte ya no está a tu cargo: se enviará como otra intervención, o elige otra.')
     }
-  }, [datos, comprobado, corrigiendo, b.instalacion, b.revision, acceso])
+  }, [datos, comprobado, corrigiendo, b, acceso])
 
   const hoy = hoyLocal()
 
@@ -171,6 +178,8 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
   // La administración dice de qué empresa es el trabajo (#151). Los demás no lo eligen: no ven el campo.
   const empresas = acceso.perfil === 'admin' ? datos?.empresas ?? [] : []
   const empresaId = empresaDelParte(b, datos?.instalaciones ?? [], empresas)
+  const diceEmpresa = empresas.length > 0 && b.instalacion !== ''
+  const deQuien = useRef<HTMLParagraphElement>(null)
   // Con una empresa, interesa saber quién lo hizo: el técnico sale de lo plegado.
   const tecnicoALaVista = empresa || empresaId !== ''
   // Un certificado que ya está en el Archivo no se cambia ni se añade otro: el parte lo sigue apuntando.
@@ -188,6 +197,15 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
     setB(previo => ({ ...previo, ...cambios }))
     setAviso('')
     setEnviado('')
+  }
+
+  /**
+   * Con el tipo puede cambiar la empresa, que está más arriba y quizá no se ve. Por eso se dice también bajo los tipos,
+   * y la pantalla baja lo justo si lo tapa la barra. Un parte no se puede corregir: hay que verlo antes de enviar.
+   */
+  function elegirTipo(tipo: Borrador['tipo']) {
+    cambiar({ tipo })
+    requestAnimationFrame(() => deQuien.current?.scrollIntoView({ block: 'nearest' }))
   }
 
   /** Señala el campo que está mal: lo despliega si está plegado, lo marca y le pasa el foco. */
@@ -309,7 +327,7 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
               ? <p className="suave">No tienes ninguna instalación a tu cargo.</p>
               : (
                 <select className={`desplegable${b.instalacion ? '' : ' sin-elegir'}`} aria-labelledby="donde" value={b.instalacion}
-                  onChange={e => cambiar(otraInstalacion(b, e.target.value, datos.instalaciones))}>
+                  onChange={e => cambiar({ instalacion: e.target.value, revision: '', proxima: '' })}>
                   {/* Se ve hasta elegir. Después no se puede volver a ella: se cambia por otra instalación. */}
                   <option value="" disabled>Elige la instalación</option>
                   {datos.instalaciones.map(i => <option key={i.id} value={i.id}>{i.nombre}</option>)}
@@ -318,9 +336,9 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
           </section>
 
           {/* Junto a la instalación y no más abajo: ya viene puesta, y hay que verla antes de enviar. Un parte no se puede cambiar. */}
-          {empresas.length > 0 && b.instalacion && (
+          {diceEmpresa && (
             <label className="campo">Empresa que ha hecho el trabajo
-              <select name="empresa" value={empresaId} onChange={e => cambiar({ empresa: e.target.value })}>
+              <select name="empresa" value={empresaId} onChange={e => cambiar({ empresa: empresaElegida(b, e.target.value, datos.instalaciones) })}>
                 <option value="">Ninguna</option>
                 {empresas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
               </select>
@@ -362,9 +380,17 @@ export function Parte({ supabase, authId, acceso, cola, instalacionInicial = '',
             <h2>¿Qué has hecho?</h2>
             <div className="opciones">
               {tipos.map(t => (
-                <button key={t} className="btn" aria-pressed={b.tipo === t} onClick={() => cambiar({ tipo: t })}>{NOMBRE_TIPO[t]}</button>
+                <button key={t} className="btn" aria-pressed={b.tipo === t} onClick={() => elegirTipo(t)}>{NOMBRE_TIPO[t]}</button>
               ))}
             </div>
+            {/* Está desde antes de elegir el tipo, vacía: un lector de pantalla solo lee lo que cambia en algo que ya estaba. */}
+            {diceEmpresa && (
+              <p ref={deQuien} className="suave peq de-quien" role="status">
+                {b.tipo && (empresaId
+                  ? `Constará como trabajo de ${empresas.find(e => e.id === empresaId)?.nombre}.`
+                  : 'No constará como trabajo de ninguna empresa.')}
+              </p>
+            )}
           </section>
 
           <div className="pila" style={{ gap: 4 }}>

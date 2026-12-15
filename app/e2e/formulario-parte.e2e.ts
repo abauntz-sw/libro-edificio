@@ -1,6 +1,6 @@
 // Issue #97: el formulario de parte recoge la fecha, el técnico, las horas y los materiales, sin dejar de ser rápido.
 // Que una empresa no pueda registrar un parte sin técnico lo comprueba también la base de datos (comprobar.mjs).
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test'
 import { fechaCorta } from '../src/archivo.ts'
 import { hoyLocal, sumarMeses } from '../src/parte.ts'
 import { abrir, barra, elegirDonde, instalacionElegida, irA, rellenarParte, SupabaseFalso } from './supabase-falso.ts'
@@ -218,6 +218,95 @@ test('la administración puede elegir otra empresa, que se respeta al cambiar de
   await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
 })
 
+const tipoDeParte = (page: Page, nombre: string) => page.getByRole('button', { name: nombre, exact: true })
+/** Lo que dice el formulario bajo los tipos: de quién constará el trabajo. */
+const deQuien = (page: Page) => page.getByRole('status').filter({ hasText: /onstará como trabajo/ })
+const DE_NINGUNA = 'No constará como trabajo de ninguna empresa.', DE_CALOR = 'Constará como trabajo de Calor Ficticio SL.'
+
+/** Se ve sin mover la pantalla: entera, y sin que la tape la barra de abajo. */
+async function seVeSobreLaBarra(page: Page, que: Locator) {
+  await expect(que).toBeInViewport({ ratio: 1 })
+  const caja = (await que.boundingBox())!
+  expect(caja.y + caja.height).toBeLessThanOrEqual((await barra(page).boundingBox())!.y)
+}
+
+test('con una incidencia o una comprobación, la administración empieza en «Ninguna», y se ve al elegir el tipo', async ({ page, context }) => {
+  await registrarComo(page, context, 'admin')
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
+  await tipoDeParte(page, 'Incidencia').click()
+  await expect(empresaElegida(page)).toHaveText('Ninguna')
+  await expect(tecnico(page)).toBeHidden()
+  await expect(deQuien(page)).toHaveText(DE_NINGUNA)
+  await page.getByLabel('Cuéntalo en una frase').fill('Gotea el vaso de expansión.')
+
+  // Con todo relleno ya se podría enviar. Aunque el botón quede justo encima de la barra, se ve lo que ha cambiado.
+  // En un móvil pequeño, donde menos cabe.
+  await page.setViewportSize({ width: 360, height: 560 })
+  for (const [tipo, dice] of [['Preventivo', DE_CALOR], ['Comprobación', DE_NINGUNA], ['Elemento nuevo', DE_CALOR], ['Incidencia', DE_NINGUNA]]) {
+    const boton = tipoDeParte(page, tipo)
+    const hastaLaBarra = async () => {
+      const caja = (await boton.boundingBox())!
+      return (await barra(page).boundingBox())!.y - caja.y - caja.height
+    }
+    await page.evaluate(y => window.scrollBy(0, -y), await hastaLaBarra())
+    expect(Math.abs(await hastaLaBarra()), `«${tipo}», justo encima de la barra`).toBeLessThan(2)
+    await boton.click()
+    await expect(deQuien(page)).toHaveText(dice)
+    await seVeSobreLaBarra(page, deQuien(page))
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ tipo: 'incidencia', empresa_id: null })
+})
+
+test('en una comprobación también se puede elegir una empresa, y cambiar de tipo no toca lo elegido', async ({ page, context }) => {
+  await registrarComo(page, context, 'admin')
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await tipoDeParte(page, 'Comprobación').click()
+  await empresa(page).selectOption({ label: 'Calor Ficticio SL' })
+  await expect(deQuien(page)).toHaveText(DE_CALOR)
+  await tipoDeParte(page, 'Preventivo').click()
+  await tipoDeParte(page, 'Incidencia').click()
+  await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
+
+  // «Ninguna», elegida a mano en un trabajo, también se queda.
+  await tipoDeParte(page, 'Reparación').click()
+  await empresa(page).selectOption({ label: 'Ninguna' })
+  await tipoDeParte(page, 'Comprobación').click()
+  await tipoDeParte(page, 'Reparación').click()
+  await expect(empresaElegida(page)).toHaveText('Ninguna')
+  await expect(deQuien(page)).toHaveText(DE_NINGUNA)
+})
+
+test('al corregir un parte, la empresa que salió sola cambia con el tipo, y «atrás» no pregunta si no se ha tocado nada', async ({ page, context }) => {
+  // Como un móvil con el reloj adelantado: la base de datos rechaza la fecha.
+  await registrarComo(page, context, 'admin', () => { supabase.hoy = dia(-3) })
+  await supabase.red(false)
+  await elegirDonde(page, 'Calefacción y agua caliente')
+  await tipoDeParte(page, 'Preventivo').click()
+  await page.getByLabel('Cuéntalo en una frase').fill('Gotea el vaso de expansión.')
+  await enviar(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Sin cobertura' })).toBeVisible()
+  await irA(page, 'Inicio')
+  await supabase.red(true)
+  await expect(page.getByText(/no aceptado/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Corregir' }).click()
+  await expect(empresaElegida(page)).toHaveText('Calor Ficticio SL')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Corregir' }).click()
+  await tipoDeParte(page, 'Incidencia').click()
+  await expect(empresaElegida(page)).toHaveText('Ninguna')
+  await fecha(page).fill(dia(-3))
+  await enviar(page)
+  await expect(page.getByText('Parte enviado.', { exact: true })).toBeVisible()
+  expect([...supabase.partes.values()][0]).toMatchObject({ tipo: 'incidencia', empresa_id: null })
+})
+
 for (const perfil of ['guarda', 'empresa'] as const) {
   test(`${perfil === 'guarda' ? 'la guarda' : 'una empresa'} no dice de qué empresa es el parte`, async ({ page, context }) => {
     await registrarComo(page, context, perfil)
@@ -225,6 +314,7 @@ for (const perfil of ['guarda', 'empresa'] as const) {
     await expect(page.getByLabel('Cuéntalo en una frase')).toBeVisible()
     await expect(empresa(page)).toHaveCount(0)
     await page.getByRole('button', { name: perfil === 'guarda' ? 'Comprobación' : 'Preventivo' }).click()
+    await expect(deQuien(page)).toHaveCount(0)
     await page.getByLabel('Cuéntalo en una frase').fill('Todo en orden.')
     if (perfil === 'empresa') await tecnico(page).fill('Técnico de Ejemplo')
     await enviar(page)

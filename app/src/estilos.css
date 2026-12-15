@@ -295,6 +295,11 @@ legend { padding: 0; margin-bottom: 4px; }
 .movil { max-width: 520px; width: 100%; margin-inline: auto; display: grid; gap: 18px; }
 .opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opciones .btn { min-height: 56px; text-align: left; }
+/* Al elegir el tipo, la pantalla baja lo justo para que se vea. En el móvil, por encima de la barra. */
+.de-quien { scroll-margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .de-quien { scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
 /* Lo que tiene muchas opciones, como «¿Dónde?»: igual de alto que los botones de al lado. */
 .desplegable { min-height: 56px; padding-inline: 14px; font-weight: 600; cursor: pointer; }
 /* Mientras no hay nada elegido, «Elige…» va en gris: así no parece una respuesta. */

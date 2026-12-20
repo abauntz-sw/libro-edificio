@@ -20,6 +20,7 @@ Esquema de Supabase (PostgreSQL) del Libro del Edificio.
 | `migrations/20261214000000_tipo_documento_para.sql` | Añade `tipo_documento_para`: da el tipo de documento con ese nombre y, si no está, lo crea para el edificio |
 | `migrations/20261215000000_elemento_nuevo.sql` | Añade el tipo de parte «Elemento nuevo», para lo que se instala. Lo registran la administración y las empresas |
 | `migrations/20261216000000_empresa_del_parte.sql` | Solo la administración puede decir de qué empresa es un parte. A una empresa se le pone la suya, y la guarda no puede poner ninguna |
+| `migrations/20261220000000_fuera_de_servicio_sin_avisos.sql` | Una instalación «Fuera de servicio» no avisa de sus revisiones, igual que una que «no aplica». Al volver a «Activa», avisa otra vez |
 | `seed.sql` | Carga un albergue ficticio. Nunca se usa en producción |
 | `tests/comprobar.mjs` | Comprueba el esquema y los permisos de cada perfil |
 | `config.toml` | Configuración de la CLI de Supabase |

@@ -56,7 +56,7 @@ En el móvil, cada pantalla enseña su contenido, y lo que se puede hacer con é
 Al entrar, cada persona ve lo que le toca, de arriba abajo:
 
 - **Las cifras (#125):** unas pocas, según el perfil. Cada una lleva a la lista que cuenta y cuenta lo mismo que ella, con sus mismos días. Ver [Las cifras de Inicio](#las-cifras-de-inicio).
-- **Avisos:** documentos y revisiones vencidos, en rojo y primero, y los que vencen en los próximos 30 días. Los 30 días son la constante `DIAS_AVISO_INICIO` de `resumen.ts`. Sale de la vista `avisos`, que trae cada aviso con su instalación.
+- **Avisos:** documentos y revisiones vencidos, en rojo y primero, y los que vencen en los próximos 30 días. Los 30 días son la constante `DIAS_AVISO_INICIO` de `resumen.ts`. Sale de la vista `avisos`, que trae cada aviso con su instalación. Las revisiones de una instalación que «no aplica» o está «Fuera de servicio» no avisan.
 - **Próximas revisiones:** las 5 siguientes desde hoy, aunque falten más de 30 días. Las que no tienen fecha (periodicidad por definir) no salen.
 - **Últimos partes:** los 5 más recientes que ya han llegado al Libro, con quién los hizo. A la guarda se le marcan los suyos, y a una empresa, los de su empresa. Los que siguen en el móvil salen aparte, en «Pendientes». Al tocar uno se abre su ficha en [Partes](#partes), y «Ver todos los partes» lleva a la lista entera.
 - **Documentación que falta:** cuántos documentos faltan, con un botón al informe de huecos.
@@ -193,7 +193,7 @@ Lo que hay en el edificio. Solo lo ve la administración. La lista va agrupada p
 
 - **Añadir y editar:** nombre, tipo, estado, empresa responsable, dónde está, marca, modelo, número de serie, año y notas. Si la empresa no está, se crea desde el mismo formulario.
 - **La empresa responsable** ve esa instalación, sus documentos y sus partes, y puede registrar partes en ella.
-- **Estado:** las que «no aplican» no salen en el formulario de parte. Las demás, sí.
+- **Estado:** las que «no aplican» no salen en el formulario de parte. Las demás, sí. Las que «no aplican» o están «Fuera de servicio» no avisan de sus revisiones, ni cuentan en las próximas revisiones ni en las cifras de Inicio. Al volver a «Activa», avisan otra vez: la revisión y su fecha no se tocan.
 - **Borrar:** solo una instalación sin documentos ni partes. Sus revisiones previstas se borran con ella. Si tiene algo, se marca «Fuera de servicio» o «No aplica». Lo comprueba también la base de datos.
 - **Su QR:** la ficha muestra el enlace que abre el parte con esa instalación elegida. Una instalación nueva lo tiene desde que se crea.
 - **Revisiones previstas:** en la ficha de cada instalación, una vez creada. Son las que avisan en Inicio cuando se acerca su fecha.

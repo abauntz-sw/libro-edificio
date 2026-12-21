@@ -453,6 +453,15 @@ await como('admin', async () => {
     && await cuenta('select 1 from public.partes where id = any($1) and revision_id is null', [suyos]) === suyos.length,
     'al borrar una revisión, sus partes se quedan, sin el enlace a ella')
 })
+// Una instalación fuera de servicio no avisa de sus revisiones; al volver a «Activa», sí (#116).
+await como('admin', async () => {
+  const deLaCalefaccion = () => cuenta(`select 1 from public.avisos where clase = 'revision' and instalacion_id = $1`, [calefaccion])
+  ok(await deLaCalefaccion() > 0, 'la calefacción, activa, avisa de sus revisiones')
+  await db.query('update public.instalaciones set estado = $1 where id = $2', ['fuera-de-servicio', calefaccion])
+  ok(await deLaCalefaccion() === 0, 'fuera de servicio, no avisa de sus revisiones')
+  await db.query('update public.instalaciones set estado = $1 where id = $2', ['activa', calefaccion])
+  ok(await deLaCalefaccion() > 0, 'al volver a «Activa», avisa otra vez')
+})
 
 console.log('\nEmpresas y personas desde la aplicación')
 // Como la aplicación: sin `returning`.

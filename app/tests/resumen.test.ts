@@ -161,6 +161,7 @@ describe('leerResumen', () => {
     revisiones: [
       { id: 'r-1', instalacion_id: 'i-calor', descripcion: 'Revisión de la caldera', proxima: '2026-12-20', responsable_id: 'c-calor' },
       { id: 'r-2', instalacion_id: 'i-pozo', descripcion: 'Revisión del pozo', proxima: '2026-12-21', responsable_id: null },
+      { id: 'r-4', instalacion_id: 'i-grupo', descripcion: 'Revisión del grupo electrógeno', proxima: '2026-12-22', responsable_id: 'c-calor' },
       // Con la periodicidad por definir: sin fecha.
       { id: 'r-3', instalacion_id: 'i-calor', descripcion: 'Revisión por definir', proxima: null, responsable_id: null },
     ],
@@ -170,6 +171,7 @@ describe('leerResumen', () => {
       { id: 'i-calor', nombre: 'Calefacción y agua caliente', estado: 'activa', tipo_id: 'calefaccion-acs' },
       { id: 'i-incendios', nombre: 'Protección contra incendios', estado: 'activa', tipo_id: 'contraincendios' },
       { id: 'i-pozo', nombre: 'Pozo', estado: 'no-aplica', tipo_id: 'agua' },
+      { id: 'i-grupo', nombre: 'Grupo electrógeno', estado: 'fuera-de-servicio', tipo_id: 'electricidad' },
     ],
     contactos: [{ id: 'c-calor', nombre: 'Calor Ficticio SL' }],
     // La caldera pide 3 documentos; los extintores, 2; el pozo, 1, pero no aplica.
@@ -194,7 +196,7 @@ describe('leerResumen', () => {
     expect(r.faltan).toEqual({ documentos: 3, instalaciones: 2 })
   })
 
-  it('una revisión de una instalación que no aplica no sale entre las próximas', async () => {
+  it('una revisión de una instalación que no aplica o está fuera de servicio no sale entre las próximas (#116)', async () => {
     const { supabase } = supabaseFalso(tablas)
     const r = await leerResumen(supabase, acceso('empresa'), dia)
     expect(r.proximas).toEqual([{
@@ -207,13 +209,20 @@ describe('leerResumen', () => {
     const { supabase, pedidas } = supabaseFalso(tablas)
     const r = await leerResumen(supabase, acceso('admin'), dia)
     expect(r.esperados).toBe(5)
-    // La de la caldera y la que no tiene fecha. La del pozo no: no aplica.
+    // La de la caldera y la que no tiene fecha. La del pozo no, porque no aplica; ni la del grupo, que está fuera de servicio.
     expect(r.revisiones).toBe(2)
     expect(r.revisionesSinFecha).toBe(1)
     // La administración no lee los documentos ni los partes de nadie en concreto.
     expect(r.documentos).toBeUndefined()
     expect(r.misDocumentos).toBeUndefined()
     expect(pedidas.filter(t => t === 'documentos')).toEqual([])
+  })
+
+  it('al volver a «Activa», una instalación cuenta otra vez sus revisiones (#116)', async () => {
+    const activa = tablas.instalaciones.map(i => i.id === 'i-grupo' ? { ...i, estado: 'activa' } : i)
+    const r = await leerResumen(supabaseFalso({ ...tablas, instalaciones: activa }).supabase, acceso('admin'), dia)
+    expect(r.proximas.map(p => p.id)).toEqual(['r-1', 'r-4'])
+    expect(r.revisiones).toBe(3)
   })
 
   it('la consulta cuenta los documentos, y la empresa lee lo suyo', async () => {

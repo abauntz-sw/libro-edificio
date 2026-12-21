@@ -74,7 +74,7 @@ export interface Resumen {
   // entonces esas cifras no salen hasta que se lee otra vez.
   /** Cuántos documentos pide la plantilla en las instalaciones activas o por confirmar. Con `faltan`, cuánto está completo. */
   esperados?: number
-  /** Cuántas revisiones previstas cuentan: las de las instalaciones que aplican. */
+  /** Cuántas revisiones previstas cuentan: las de las instalaciones que aplican y no están fuera de servicio. */
   revisiones?: number
   /** De esas, cuántas no tienen fecha: no se ha registrado aún su primer parte, o su periodicidad está por definir. */
   revisionesSinFecha?: number
@@ -137,6 +137,9 @@ export function esMio(p: FilaParte, acceso: Acceso): boolean {
   return esDeMiEmpresa(p, acceso)
 }
 
+/** Los estados de una instalación cuyas revisiones no avisan ni cuentan en Inicio. Al volver a «Activa», cuentan otra vez. */
+const SIN_REVISIONES = new Set(['no-aplica', 'fuera-de-servicio'])
+
 /** Lee todo lo de Inicio. `dia` es hoy, como 2026-12-09: las próximas revisiones se piden desde ese día. */
 export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia: string): Promise<Resumen> {
   const empresa = acceso.perfil === 'empresa'
@@ -175,8 +178,11 @@ export async function leerResumen(supabase: SupabaseClient, acceso: Acceso, dia:
   const filasPartes = filasDe<FilaParte>(partes, 'los últimos partes')
   const filasHuecos = filasDe<{ instalacion_id: string }>(huecos, 'qué documentos faltan')
   const inst = new Map(filasDe<{ id: string; nombre: string; estado: string; tipo_id: string }>(instalaciones, 'las instalaciones').map(i => [i.id, i]))
-  // Como en la vista `avisos`: las revisiones de una instalación que no aplica no cuentan.
-  const aplican = filasRevisiones.filter(r => inst.has(r.instalacion_id) && inst.get(r.instalacion_id)?.estado !== 'no-aplica')
+  // Como en la vista `avisos`: las revisiones de una instalación que no aplica o está fuera de servicio no cuentan (#116).
+  const aplican = filasRevisiones.filter(r => {
+    const estado = inst.get(r.instalacion_id)?.estado
+    return estado !== undefined && !SIN_REVISIONES.has(estado)
+  })
   // Cuántos documentos pide la plantilla a cada tipo de instalación.
   const pide = new Map<string, number>()
   for (const p of filasDe<{ tipo_instalacion_id: string }>(plantilla, 'qué documentos pide la plantilla')) {

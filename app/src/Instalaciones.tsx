@@ -187,7 +187,7 @@ function Formulario({ instalacion, datos, ocupado, avisar, alGuardar, alCancelar
         </label>
         <label className="campo">
           Estado
-          <select name="estado" value={b.estado} onChange={e => cambiar({ estado: e.target.value as Estado })}>
+          <select name="estado" value={b.estado} onChange={e => cambiar({ estado: e.target.value as Estado })} aria-describedby="ayuda-estado">
             {Object.entries(NOMBRE_ESTADO).map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
           </select>
         </label>
@@ -200,6 +200,9 @@ function Formulario({ instalacion, datos, ocupado, avisar, alGuardar, alCancelar
           </select>
         </label>
       </div>
+      <p id="ayuda-estado" className="suave peq">
+        Si está «Fuera de servicio» o «No aplica», no avisa de sus revisiones. Al volver a «Activa», avisa otra vez.
+      </p>
       <p id="ayuda-empresa" className="suave peq">
         La empresa responsable ve esta instalación, sus documentos y sus partes, y puede registrar partes en ella.
       </p>
